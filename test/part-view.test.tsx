@@ -83,6 +83,16 @@ describe("the 3D view", () => {
 		await page.screen.findByPlaceholderText("Filter", {}, LONG);
 	});
 
+	it("GIVEN a file whose folder is gone WHEN a person chooses another THEN they can look for it from the home folder", async () => {
+		const folder = await partsFolder();
+		await remove(folder);
+		const page = await open(`${folder}/block.stl`);
+
+		await page.user.click(await page.screen.findByRole("button", { name: "Choose file…" }, LONG));
+
+		await page.screen.findByPlaceholderText("Filter", {}, LONG);
+	});
+
 	it("GIVEN a Viewer WHEN they open an empty view THEN they are told so and offered no choice", async () => {
 		const page = await componentPage({ as: "viewer" });
 		page.show(await page.make(ViewKind), PartView);

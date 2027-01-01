@@ -16,12 +16,15 @@ const BETWEEN_CHECKS = "2 seconds";
 /** What a pane shows: how the file stands, and the last version of the part that could be read. */
 export type FollowedPart = {
 	readonly state: PartState;
-	readonly part: Option.Option<Part>;
+	readonly part: Option.Option<SavedPart>;
 	/** The file at the last check, unless it couldn't be reached. */
 	readonly seen: Option.Option<FileVersion>;
 	/** The version last read, and how that went, so the same version is never read twice. */
 	readonly read: Option.Option<{ readonly version: FileVersion; readonly outcome: ReadOutcome }>;
 };
+
+/** A part with when the version it was read from was saved. */
+export type SavedPart = Part & { readonly saved: number };
 
 /** How the file stands. */
 export type PartState =
@@ -111,7 +114,9 @@ const checkReachable = Effect.fnUntraced(function* (
 	const after = yield* file.version;
 	if (!isSame(version, after)) return { ...before, seen: Option.some(after) };
 	return yield* readPart(format, bytes).pipe(
-		Effect.map((part) => ended({ _tag: "Following", saved: version.modified }, Option.some(part))),
+		Effect.map((part) =>
+			ended({ _tag: "Following", saved: version.modified }, Option.some({ ...part, saved: version.modified })),
+		),
 		Effect.catchTag("PartUnreadable", ({ reason }) => Effect.succeed(ended({ _tag: "Unreadable", reason }))),
 	);
 });

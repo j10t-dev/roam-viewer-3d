@@ -38,6 +38,17 @@ export const messages = viewerPlugin.messages({
 		unavailable: (reason: string) => `${sentence(reason)} Trying again.`,
 		noAccess: "You can’t read files on this machine from here.",
 		lastVersion: "Showing the last version.",
+		tapForNote: "Tap the part to leave a note.",
+		tapForMore: "Tap the part for another note.",
+		noMoreNotes: "That is as many notes as one message takes.",
+		notes: "Notes on this part",
+		noteLabel: "Your note",
+		notePlaceholder: "What’s wrong here?",
+		spot: (number: number, facing: string, x: number, y: number, z: number) =>
+			`${number} · Faces ${facing} · X ${formatNumber(x, TENTHS)}, Y ${formatNumber(y, TENTHS)}, Z ${formatNumber(z, TENTHS)} mm`,
+		takeBack: "Take back",
+		keepNote: "Keep",
+		sendNotes: (notes: number) => (notes < 2 ? "Send note" : `Send ${notes} notes`),
 		noWebgl: "This browser can’t draw in 3D: WebGL is off or missing.",
 	},
 });

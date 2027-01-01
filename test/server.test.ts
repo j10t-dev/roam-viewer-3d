@@ -9,7 +9,7 @@ import { viewerPlugin } from "../plugin.ts";
 import viewerServer from "../server.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
-const PLANTER = { machine: "machine-1" as MachineId, path: "C:\\models\\Planter 269.3mf" };
+const BRACKET = { machine: "machine-1" as MachineId, path: "C:\\models\\Bracket 12.3mf" };
 
 describe("a 3D view", () => {
 	let k: KindServer<typeof ViewKind>;
@@ -30,9 +30,9 @@ describe("a 3D view", () => {
 		const { ann, view } = await annWith("participant");
 
 		await k.holding(ann, k.pi, view, async (ref, ctx) => {
-			await ref.show!(PLANTER, ctx);
+			await ref.show!(BRACKET, ctx);
 
-			await until(ref.shown!, ({ file }) => file?.path === PLANTER.path, within("the chosen file", ctx));
+			await until(ref.shown!, ({ file }) => file?.path === BRACKET.path, within("the chosen file", ctx));
 		});
 	});
 
@@ -40,11 +40,11 @@ describe("a 3D view", () => {
 		const { ann, view } = await annWith("participant");
 
 		await k.holding(ann, k.pi, view, async (ref, ctx) => {
-			await ref.show!(PLANTER, ctx);
+			await ref.show!(BRACKET, ctx);
 
-			await refused(ref.show!({ ...PLANTER, path: "C:\\models\\notes.txt" }, ctx), "invalid", "notAPart");
+			await refused(ref.show!({ ...BRACKET, path: "C:\\models\\notes.txt" }, ctx), "invalid", "notAPart");
 
-			await until(ref.shown!, ({ file }) => file?.path === PLANTER.path, within("the part kept", ctx));
+			await until(ref.shown!, ({ file }) => file?.path === BRACKET.path, within("the part kept", ctx));
 		});
 	});
 

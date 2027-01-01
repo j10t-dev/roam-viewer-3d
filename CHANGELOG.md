@@ -1,3 +1,13 @@
+## [0.3.0]
+
+### Added
+
+- Notes on a part: tap spots, say what is wrong there, and send them to the session's agent together, with pictures.
+
+### Fixed
+
+- **Choose file…** no longer gets stuck when the folder of the file shown is gone.
+
 ## [0.2.0]
 
 ### Changed

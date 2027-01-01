@@ -1,4 +1,5 @@
-// Draws one part on a 10 mm grid, Z up, and lets people turn it. It draws only when something changed.
+// Draws one part on a 10 mm grid, Z up, with its notes, and lets people turn it and tap it. It draws only when something
+// changed.
 
 import {
 	type BufferGeometry,
@@ -10,15 +11,25 @@ import {
 	LineBasicMaterial,
 	LineSegments,
 	Material,
+	Matrix3,
 	Mesh,
 	MeshStandardMaterial,
 	type Object3D,
 	PerspectiveCamera,
+	Raycaster,
 	Scene,
+	Vector2,
+	Vector3,
 	WebGLRenderer,
 } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import type { Part } from "./part.ts";
+import { DOT, freeDot, numberedDot } from "./part-marks.ts";
+import { NOTES_PER_PICTURE, type PartNote, type Point, type Spot } from "./part-notes.ts";
+import { followTaps } from "./part-taps.ts";
+
+/** What was tapped: the dot of a note, by its place among those marked, or a free spot on the part. */
+export type Tap = { readonly note: number } | { readonly spot: Spot };
 
 /** A canvas that draws a part. */
 export type Viewport = {
@@ -26,6 +37,10 @@ export type Viewport = {
 	show(part: Part): void;
 	/** Frames the part again, seen from its front left. */
 	resetView(): void;
+	/** Marks where `notes` are with numbered dots, the one being written darker. */
+	markNotes(notes: readonly PartNote[], writing: number | undefined): void;
+	/** JPEG pictures of `notes`, `NOTES_PER_PICTURE` on each, every one as its writer saw it. */
+	picturesOf(notes: readonly PartNote[]): Promise<Blob[]>;
 	/** Frees what it holds on the graphics card. */
 	dispose(): void;
 };
@@ -37,8 +52,10 @@ const OUTLINE = 0x1f1206;
 /** Seen on a light and on a dark page. */
 const GRID = 0x80868f;
 
-/** Draws on `canvas`, which its page sizes. Throws where the browser has no WebGL. */
-export function openViewport(canvas: HTMLCanvasElement): Viewport {
+/**
+ * Draws on `canvas`, which its page sizes, and tells `onTap` what is tapped. Throws where the browser has no WebGL.
+ */
+export function openViewport(canvas: HTMLCanvasElement, onTap: (tap: Tap) => void): Viewport {
 	const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true });
 	renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 	const camera = new PerspectiveCamera(32);
@@ -52,7 +69,12 @@ export function openViewport(canvas: HTMLCanvasElement): Viewport {
 	controls.addEventListener("change", draw);
 	// The browser may take the graphics card away, most of all on a phone, and gives back an empty canvas.
 	canvas.addEventListener("webglcontextrestored", draw);
-	let shown: { readonly part: Part; readonly drawing: Object3D } | undefined;
+	let shown: { readonly part: Part; readonly drawing: Object3D; readonly standing: Group } | undefined;
+	let dots: Group[] = [];
+	let marked: { readonly notes: readonly PartNote[]; readonly writing: number | undefined } = {
+		notes: [],
+		writing: undefined,
+	};
 
 	const resetView = (): void => {
 		if (shown === undefined) return;
@@ -73,6 +95,7 @@ export function openViewport(canvas: HTMLCanvasElement): Viewport {
 		const { clientWidth, clientHeight } = canvas;
 		if (clientWidth === 0 || clientHeight === 0) return false;
 		renderer.setSize(clientWidth, clientHeight, false);
+		for (const dot of dots) sizeDot(dot, clientHeight);
 		camera.aspect = clientWidth / clientHeight;
 		camera.updateProjectionMatrix();
 		return true;
@@ -89,20 +112,150 @@ export function openViewport(canvas: HTMLCanvasElement): Viewport {
 	const resized = new ResizeObserver(fitAndDraw);
 	resized.observe(canvas);
 
+	/** A dot as wide on a picture `height` pixels high as on any other, however far the camera is zoomed in. */
+	const sizeDot = (dot: Group, height: number): void => {
+		const size = (DOT * 2 * Math.tan((camera.fov / 2) * (Math.PI / 180))) / height / camera.zoom;
+		for (const sprite of dot.children) sprite.scale.setScalar(size);
+	};
+	const placeDots = (): void => {
+		for (const dot of dots) {
+			scene.remove(dot);
+			freeDot(dot);
+		}
+		dots = [];
+		if (shown === undefined) return;
+		const { standing, part } = shown;
+		// Just off the surface, so that the part covers little of the dot. What it covers shows faintly.
+		const off = Math.hypot(part.width, part.depth, part.height) * 0.01;
+		dots = marked.notes.map(({ spot }, index) => {
+			const dot = numberedDot(index + 1, { writing: index === marked.writing });
+			standing.localToWorld(dot.position.copy(spot.at)).addScaledVector(new Vector3().copy(spot.facing), off);
+			sizeDot(dot, canvas.clientHeight || 1);
+			return dot;
+		});
+		if (dots.length > 0) scene.add(...dots);
+	};
+
+	const stopTaps = followTaps(canvas, (event) => {
+		if (shown === undefined) return;
+		const { standing } = shown;
+		const box = canvas.getBoundingClientRect();
+		const near = (dot: Group): number => {
+			const { x, y } = dot.position.clone().project(camera);
+			const left = box.left + ((x + 1) / 2) * box.width;
+			const top = box.top + ((1 - y) / 2) * box.height;
+			return Math.hypot(event.clientX - left, event.clientY - top);
+		};
+		const note = dots.findIndex((dot) => near(dot) <= DOT / 2 + (event.pointerType === "mouse" ? 0 : 8));
+		if (note !== -1) return onTap({ note });
+
+		const ray = new Raycaster();
+		const across = ((event.clientX - box.left) / box.width) * 2 - 1;
+		const up = 1 - ((event.clientY - box.top) / box.height) * 2;
+		ray.setFromCamera(new Vector2(across, up), camera);
+		const [hit] = ray.intersectObjects(standing.children, false);
+		if (hit?.face == null) return;
+		const inFile = (point: Vector3): Point => pointOf(standing.worldToLocal(point.clone()));
+		onTap({
+			spot: {
+				at: inFile(hit.point),
+				facing: pointOf(facingOf(hit.face.normal, hit.object)),
+				seenFrom: {
+					eye: inFile(camera.position),
+					target: inFile(controls.target),
+					aspect: camera.aspect,
+				},
+			},
+		});
+	});
+
+	/** Draws `note`, number `number`, as its writer saw it, into `tile` of `sheet`. */
+	const drawTile = (
+		sheet: CanvasRenderingContext2D,
+		{ spot: { seenFrom } }: PartNote,
+		dot: Group,
+		{ left, top }: { readonly left: number; readonly top: number },
+	): void => {
+		if (shown === undefined) return;
+		renderer.setSize(TILE.width, TILE.height, false);
+		shown.standing.localToWorld(camera.position.copy(seenFrom.eye));
+		camera.lookAt(shown.standing.localToWorld(new Vector3().copy(seenFrom.target)));
+		camera.aspect = TILE.width / TILE.height;
+		// A narrow pane shows the part small, with room above and below it that a picture can do without.
+		camera.zoom = 1 / Math.min(1, seenFrom.aspect);
+		camera.updateProjectionMatrix();
+		camera.updateMatrixWorld();
+		const { x, y } = dot.position.clone().project(camera);
+		camera.zoom *= Math.min(1, DOT_WITHIN / Math.max(Math.abs(x), Math.abs(y)));
+		camera.updateProjectionMatrix();
+		sizeDot(dot, TILE.height);
+		dot.visible = true;
+		draw();
+		dot.visible = false;
+		sheet.drawImage(canvas, left, top, TILE.width, TILE.height);
+	};
+
 	return {
+		markNotes(notes, writing) {
+			marked = { notes, writing };
+			placeDots();
+			draw();
+		},
+		async picturesOf(notes) {
+			const before = { marked, ratio: renderer.getPixelRatio(), position: camera.position.clone() };
+			const sheets: HTMLCanvasElement[] = [];
+			try {
+				marked = { notes, writing: undefined };
+				placeDots();
+				for (const dot of dots) dot.visible = false;
+				renderer.setPixelRatio(1);
+				for (let first = 0; first < notes.length; first += NOTES_PER_PICTURE) {
+					const tiles = notes.slice(first, first + NOTES_PER_PICTURE);
+					const sheet = document.createElement("canvas");
+					const columns = Math.min(tiles.length, 2);
+					sheet.width = TILE.width * columns;
+					sheet.height = TILE.height * Math.ceil(tiles.length / columns);
+					const brush = sheet.getContext("2d");
+					if (brush === null) throw new Error(NO_PICTURE);
+					brush.fillStyle = "#fff";
+					brush.fillRect(0, 0, sheet.width, sheet.height);
+					tiles.forEach((note, index) => {
+						const dot = dots[first + index];
+						const left = (index % columns) * TILE.width;
+						const top = Math.floor(index / columns) * TILE.height;
+						if (dot !== undefined) drawTile(brush, note, dot, { left, top });
+					});
+					sheets.push(sheet);
+				}
+			} finally {
+				// Back to what the person sees, before the browser shows a frame.
+				marked = before.marked;
+				placeDots();
+				renderer.setPixelRatio(before.ratio);
+				camera.position.copy(before.position);
+				camera.lookAt(controls.target);
+				camera.zoom = 1;
+				fitAndDraw();
+			}
+			return Promise.all(sheets.map(jpegOf));
+		},
 		show(part) {
 			if (shown !== undefined) {
 				scene.remove(shown.drawing);
 				free(shown.drawing);
 			}
-			const drawing = drawingOf(part);
+			const { drawing, standing } = drawingOf(part);
 			scene.add(drawing);
-			shown = { part, drawing };
+			drawing.updateMatrixWorld();
+			shown = { part, drawing, standing };
+			placeDots();
 			fitAndDraw();
 		},
 		resetView,
 		dispose() {
 			resized.disconnect();
+			stopTaps();
+			for (const dot of dots) freeDot(dot);
 			canvas.removeEventListener("webglcontextrestored", draw);
 			controls.dispose();
 			if (shown !== undefined) free(shown.drawing);
@@ -111,8 +264,29 @@ export function openViewport(canvas: HTMLCanvasElement): Viewport {
 	};
 }
 
-/** `part` standing in the middle of the grid, its edges outlined. */
-function drawingOf({ model, box, width, depth }: Part): Object3D {
+/** How large one note is drawn in a picture, in pixels. */
+const TILE = { width: 720, height: 540 };
+/** How far from the middle of its picture a dot may be: 1 is the edge. */
+const DOT_WITHIN = 0.85;
+const NO_PICTURE = "The picture could not be made.";
+
+function jpegOf(sheet: HTMLCanvasElement): Promise<Blob> {
+	return new Promise((resolve, reject) => {
+		sheet.toBlob((blob) => (blob === null ? reject(new Error(NO_PICTURE)) : resolve(blob)), "image/jpeg", 0.85);
+	});
+}
+
+/** Which way a side of `piece` faces, one long: \`normal\` is its direction in the piece's own axes, before any stretching. */
+export function facingOf(normal: Vector3, piece: Object3D): Vector3 {
+	return normal.clone().applyNormalMatrix(new Matrix3().getNormalMatrix(piece.matrixWorld));
+}
+
+function pointOf({ x, y, z }: Vector3): Point {
+	return { x, y, z };
+}
+
+/** `part` standing in the middle of the grid, its edges outlined, and the part alone in it. */
+function drawingOf({ model, box, width, depth }: Part): { readonly drawing: Object3D; readonly standing: Group } {
 	const plastic = new MeshStandardMaterial({ color: PLASTIC, roughness: 0.62, flatShading: true });
 	const outline = new LineBasicMaterial({ color: OUTLINE, transparent: true, opacity: 0.55 });
 	const pieces: Mesh[] = [];
@@ -138,7 +312,7 @@ function drawingOf({ model, box, width, depth }: Part): Object3D {
 	grid.rotation.x = Math.PI / 2;
 	// Just below the part, so that its underside and the grid don't flicker through each other.
 	grid.position.z = -0.05;
-	return new Group().add(standing, grid);
+	return { drawing: new Group().add(standing, grid), standing };
 }
 
 function trianglesIn({ index, attributes }: BufferGeometry): number {

@@ -12,21 +12,24 @@ import {
 import { useMachines } from "@earendil-works/pi-roam/v1/web/environments";
 import { usePaneShown } from "@earendil-works/pi-roam/v1/web/layout";
 import * as Option from "effect/Option";
-import { type ReactNode, useEffect, useRef, useState } from "react";
-import type { FileOnMachine, ViewKind } from "./contract.ts";
+import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
+import type { FileOnMachine, ViewId, ViewKind } from "./contract.ts";
 import { FileChooser } from "./file-chooser.tsx";
 import { type FollowedPart, LARGEST_FILE } from "./followed-part.ts";
 import { messages } from "./messages.ts";
+import { NotesPanel } from "./notes-panel.tsx";
 import type { Part } from "./part.ts";
 import { type PartFormat, partFormat } from "./part-format.ts";
+import type { PartNote } from "./part-notes.ts";
 import styles from "./part-view.module.css";
 import { useFollowedPart } from "./use-followed-part.ts";
 import { usePageVisible } from "./use-page-visible.ts";
-import { openViewport, type Viewport } from "./viewport.ts";
+import { usePartNotes } from "./use-part-notes.ts";
+import { openViewport, type Tap, type Viewport } from "./viewport.ts";
 
 const CHOOSER = "chooser";
 
-export function PartPane({ held, workspace }: ThingViewProps<typeof ViewKind, readonly ["shown"]>): ReactNode {
+export function PartPane({ held, thing, workspace }: ThingViewProps<typeof ViewKind, readonly ["shown"]>): ReactNode {
 	const { t } = useMessages(messages);
 	const sheet = useSheet();
 	const { file } = held.data.shown;
@@ -57,6 +60,7 @@ export function PartPane({ held, workspace }: ThingViewProps<typeof ViewKind, re
 					key={`${file.machine} ${file.path}`}
 					file={file}
 					format={format}
+					view={thing}
 					workspace={workspace}
 					choose={choose}
 				/>
@@ -76,11 +80,13 @@ export function PartPane({ held, workspace }: ThingViewProps<typeof ViewKind, re
 function FollowedFile({
 	file,
 	format,
+	view,
 	workspace,
 	choose,
 }: {
 	readonly file: FileOnMachine;
 	readonly format: PartFormat;
+	readonly view: ViewId;
 	readonly workspace: WorkspaceId;
 	readonly choose: ReactNode;
 }): ReactNode {
@@ -91,6 +97,7 @@ function FollowedFile({
 	const state = useStateText(followed);
 	const part = Option.getOrUndefined(followed.part);
 	const viewport = useRef<Viewport>(undefined);
+	const partNotes = usePartNotes(view, file, workspace);
 	const machines = useMachines(workspace);
 	const named =
 		machines.kind === "ready" ? machines.rows.find((row) => row.machine === file.machine)?.name : undefined;
@@ -110,9 +117,29 @@ function FollowedFile({
 						<Text>{state}</Text>
 					</output>
 				) : (
-					<PartCanvas name={lastName(file.path)} part={part} viewport={viewport} />
+					<PartCanvas
+						name={lastName(file.path)}
+						notes={partNotes?.notes ?? NO_NOTES}
+						onTap={(tap) => partNotes?.tap(tap, part.saved)}
+						part={part}
+						viewport={viewport}
+						writing={partNotes?.writing}
+					/>
+				)}
+				{part === undefined || partNotes?.notes.length !== 0 ? null : (
+					<span className={`${styles.quiet} ${styles.hint}`}>{t("tapForNote")}</span>
 				)}
 			</div>
+			{part === undefined || partNotes === undefined ? null : (
+				<NotesPanel
+					onSend={() =>
+						void partNotes.send({ path: file.path, machine, saved: part.saved, box: part.box }, async (notes) =>
+							viewport.current === undefined ? [] : viewport.current.picturesOf(notes),
+						)
+					}
+					partNotes={partNotes}
+				/>
+			)}
 			{part === undefined ? null : (
 				<div className={styles.bar}>
 					<output className={`${styles.quiet} ${styles.state}`} data-viewer-3d-state={followed.state._tag}>
@@ -133,23 +160,32 @@ function FollowedFile({
 	);
 }
 
-/** Draws `part`, giving its caller the `viewport` while it is there. */
+const NO_NOTES: readonly PartNote[] = [];
+
+/** Draws `part` with its `notes`, giving its caller the `viewport` while it is there. */
 function PartCanvas({
 	name,
 	part,
+	notes,
+	writing,
+	onTap,
 	viewport,
 }: {
 	readonly name: string;
 	readonly part: Part;
+	readonly notes: readonly PartNote[];
+	readonly writing: number | undefined;
+	readonly onTap: (tap: Tap) => void;
 	readonly viewport: { current: Viewport | undefined };
 }): ReactNode {
 	const { t } = useMessages(messages);
 	const canvas = useRef<HTMLCanvasElement>(null);
 	const [drawable, setDrawable] = useState(true);
+	const tapped = useEffectEvent(onTap);
 	useEffect(() => {
 		if (canvas.current === null) return;
 		try {
-			viewport.current = openViewport(canvas.current);
+			viewport.current = openViewport(canvas.current, (tap) => tapped(tap));
 		} catch {
 			// three.js throws only where the browser gives it no WebGL.
 			setDrawable(false);
@@ -161,6 +197,7 @@ function PartCanvas({
 		};
 	}, [viewport]);
 	useEffect(() => viewport.current?.show(part), [part, viewport]);
+	useEffect(() => viewport.current?.markNotes(notes, writing), [notes, writing, viewport]);
 	return drawable ? (
 		<canvas aria-label={t("part", name)} className={styles.canvas} ref={canvas} role="img" />
 	) : (

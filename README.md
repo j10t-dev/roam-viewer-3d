@@ -1,8 +1,8 @@
 # 3D view
 
-A pane beside the conversation that shows an STL, 3MF or STEP file as a part you can turn. Save the file again and the part changes, while your angle and zoom stay.
+A pane beside the conversation that shows an STL, 3MF or STEP file as a part you can turn. Save the file again and the part changes, while your angle and zoom stay. Tap a spot to say what is wrong there, and your notes go to the session's agent with a picture.
 
-![A 3D view showing a bracket from a STEP file, with its size in millimetres and when the file was saved](docs/3d-view.png)
+![A 3D view showing a bracket from a STEP file, with two numbered notes on it waiting to be sent](docs/3d-view.png)
 
 ## Install
 
@@ -20,6 +20,8 @@ It needs Pi Roam 1.12 or newer, and a browser with WebGL.
 
 Each view shows one file. Make a second view to see two parts side by side.
 
+**To tell the agent what to change,** tap or click the part. A numbered dot marks the spot, and a box opens for your note. Tap other spots to add more, up to 16, then press **Send**. **Take back** removes a note. To change one you kept, press it in the list or tap its dot. Notes wait in your browser until you send them, also when you reload the page.
+
 **To let agents show you parts,** add a 3D view to the workspace: press **…** beside its name in the sidebar, then **New…**, then **3D view**. It can stay empty. The agents of every session in that workspace can then show you files, each in a view of its own session. Agents elsewhere are not offered the tool. Adding a view to a single session does the same for that session alone.
 
 ## How it works
@@ -27,6 +29,7 @@ Each view shows one file. Make a second view to see two parts side by side.
 - **Following:** while the pane is in front, it looks at the file every two seconds. It loads a new version once two looks in a row find the same size and time, so that a program can finish writing.
 - **When a file can't be read,** is cut short, or its machine is off: the last version stays, and the pane says why. It keeps trying, and a file that isn't there yet shows as soon as it is.
 - **Access:** the view stores only which file it shows. Whoever looks at it reads the file through Pi Roam's own Files, with their own access. Nothing is ever written to the file.
+- **Notes:** they arrive in the chat as your own message. Each has its spot in the file's own millimetres and which way the surface faces there. The message also names the file and the space the part takes up. Pictures go with it as attachments, each note seen from where you wrote it.
 - **Reading:** [three.js](https://threejs.org) reads STL and 3MF and draws the part. [OpenCascade](https://github.com/kovacsv/occt-import-js) reads STEP. Everything happens in the browser.
 - **Parts stand as in a slicer:** millimetres, Z up, on a 10 mm grid.
 
@@ -40,6 +43,7 @@ OpenCascade's build turns text into code when it starts, which Pi Roam's page fo
 - A part is drawn in one colour. Colours in a 3MF or STEP file are not shown.
 - An STL file doesn't say its unit. It is read as millimetres, as slicers do.
 - It adds about 190 KB, compressed, to every page of Pi Roam, and another 7.6 MB the first time a STEP file is opened.
+- Notes can be left only in a session, by a person who may send messages there. The pictures are stored on the machine the file is on, like other attachments, so that machine has to be reachable to send.
 - It doesn't slice, measure, edit or show toolpaths.
 
 ## For agents

@@ -3,11 +3,20 @@
 import { Text } from "@earendil-works/elanor-react";
 import { type Context, parentPath, type SessionId } from "@earendil-works/pi-roam/v1";
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
-import { ErrorLine, PickRow, RowList, SheetFrame, useAction, useMessages } from "@earendil-works/pi-roam/v1/web";
+import { Files } from "@earendil-works/pi-roam/v1/files";
+import {
+	ErrorLine,
+	PickRow,
+	RowList,
+	SheetFrame,
+	useAction,
+	useHeld,
+	useMessages,
+} from "@earendil-works/pi-roam/v1/web";
 import { useMachines } from "@earendil-works/pi-roam/v1/web/environments";
 import { FilePicker } from "@earendil-works/pi-roam/v1/web/files";
 import { useConversationLocation } from "@earendil-works/pi-roam/v1/web/sessions";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import type { FileOnMachine } from "./contract.ts";
 import { messages } from "./messages.ts";
 
@@ -62,16 +71,46 @@ export function FileChooser({
 			{machine === undefined ? (
 				<Text>{t("noMachine")}</Text>
 			) : (
-				<FilePicker
-					frame="inline"
+				<PickerFrom
 					key={machine}
 					machine={machine}
 					onClose={onClose}
 					onPick={(path) => void choose(path)}
+					start={start}
 					workspace={session}
-					{...(start === undefined ? {} : { start })}
 				/>
 			)}
 		</SheetFrame>
 	);
+}
+
+/** Roam's file picker, starting in `start` if that folder is there, else in the home folder: it can't leave one that is not. */
+function PickerFrom({
+	start,
+	...picker
+}: {
+	readonly workspace: SessionId;
+	readonly machine: MachineId;
+	readonly start: string | undefined;
+	readonly onPick: (path: string) => void;
+	readonly onClose: () => void;
+}): ReactNode {
+	const hold = useHeld(Files, { workspace: picker.workspace, machine: picker.machine }, []);
+	const files = hold.kind === "ready" ? hold.held.plain : undefined;
+	const { overlap } = useAction();
+	const [folder, setFolder] = useState<{ readonly start: string | undefined }>();
+	useEffect(() => {
+		if (files === undefined) return;
+		if (start === undefined) return setFolder({ start });
+		let left = false;
+		void overlap((context) => files.folder({ path: start }, context)).then((found) => {
+			if (!left) setFolder({ start: found.kind === "done" ? start : undefined });
+		});
+		return () => {
+			left = true;
+		};
+	}, [files, start, overlap]);
+	// A machine that can't be reached says so in the picker itself.
+	if (folder === undefined && (hold.kind === "loading" || hold.kind === "ready")) return null;
+	return <FilePicker {...picker} frame="inline" {...(folder?.start === undefined ? {} : { start: folder.start })} />;
 }
