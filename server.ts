@@ -1,5 +1,7 @@
 // The view on the server: which file each shows, a value the base stores with it, and the STEP reader's files.
 
+// roam-test: keeps no state (what a view shows is a stored value of its thing)
+
 import { defineFacet, invalid } from "@earendil-works/pi-roam/v1";
 import { thingServer } from "@earendil-works/pi-roam/v1/server";
 import { Shown, ViewKind } from "./contract.ts";

@@ -1,17 +1,17 @@
 // Runs the tests matching a pattern on a copy of the plugin as an install has it: with the packages it depends on, and
 // Roam's own beside it. Roam 1.12.0's build refuses its own contracts when Roam's package lies inside the plugin's
-// folder, where `npm install` puts it.
+// folder, where `npm install` puts it. Three files run at once: more only makes each cost more on a busy machine.
 // Usage: node scripts/test.ts "test/*.test.ts"
 
 import { execFileSync, spawnSync } from "node:child_process";
 import { cpSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, relative } from "node:path";
+import { basename, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
-const folder = mkdtempSync(join(tmpdir(), "roam-viewer-3d-"));
-const copy = join(folder, "viewer-3d");
+const folder = mkdtempSync(join(tmpdir(), "roam-plugin-"));
+const copy = join(folder, basename(ROOT));
 try {
 	cpSync(ROOT, copy, {
 		recursive: true,
@@ -26,8 +26,11 @@ try {
 		[
 			"--disable-warning=ExperimentalWarning",
 			"--import",
+			"./scripts/keep-builds.ts",
+			"--import",
 			"@earendil-works/pi-roam/v1/testing/register",
 			"--test",
+			"--test-concurrency=3",
 			"--test-timeout=120000",
 			"--test-force-exit",
 			...process.argv.slice(2),
