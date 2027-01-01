@@ -20,7 +20,7 @@ It needs Pi Roam 1.12 or newer, and a browser with WebGL.
 
 Each view shows one file. Make a second view to see two parts side by side.
 
-**To tell the agent what to change,** tap or click the part. A numbered dot marks the spot, and a box opens for your note. Tap other spots to add more, up to 16, then press **Send**. **Take back** removes a note. To change one you kept, press it in the list or tap its dot. Notes wait in your browser until you send them, also when you reload the page.
+**To tell the agent what to change,** tap or click the part. A numbered dot marks the spot, and a box opens for your note. Enter keeps the note and sends nothing; Shift+Enter makes a new line. Tap other spots to add more, up to 16, then press **Send** to send them all. **Take back** removes a note. To change one you kept, press it in the list or tap its dot. Notes wait in your browser until you send them, also when you reload the page.
 
 **To let agents show you parts,** add a 3D view to the workspace: press **…** beside its name in the sidebar, then **New…**, then **3D view**. It can stay empty. The agents of every session in that workspace can then show you files, each in a view of its own session. Agents elsewhere are not offered the tool. When an agent shows a part, the view comes to the front on every screen that has the session open. On a narrow screen, such as a phone, what you were looking at stays, and the view is one tap away in the tabs at the top. Adding a view to a single session does the same for that session alone.
 

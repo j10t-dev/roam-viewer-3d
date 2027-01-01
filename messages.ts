@@ -43,7 +43,7 @@ export const messages = viewerPlugin.messages({
 		noMoreNotes: "That is as many notes as one message takes.",
 		notes: "Notes on this part",
 		noteLabel: "Your note",
-		notePlaceholder: "What’s wrong here?",
+		notePlaceholder: "What’s wrong here? Enter keeps it.",
 		spot: (number: number, facing: string, x: number, y: number, z: number) =>
 			`${number} · Faces ${facing} · X ${formatNumber(x, TENTHS)}, Y ${formatNumber(y, TENTHS)}, Z ${formatNumber(z, TENTHS)} mm`,
 		takeBack: "Take back",

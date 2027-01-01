@@ -111,6 +111,20 @@ describe("notes on a part", () => {
 		await page.screen.findByText("Tap the part to leave a note.", {}, LONG);
 	});
 
+	it("GIVEN a note being written WHEN Shift+Enter, then Enter is pressed THEN it has two lines and is kept, not sent", async () => {
+		const page = await openCuboid();
+		await page.user.click(canvas(page));
+		await page.screen.findByLabelText("Your note");
+
+		await page.user.keyboard("Too thin{Shift>}{Enter}{/Shift}Make it 3 mm{Enter}");
+
+		await waitFor(() => assert.equal(words(page) === null, true));
+		await page.screen.findByRole("button", { name: "Send note" });
+		await page.user.click(page.screen.getByRole("button", { name: /Too thin/ }));
+		const reopened = (await page.screen.findByLabelText("Your note")) as HTMLTextAreaElement;
+		assert.equal(reopened.value, "Too thin\nMake it 3 mm");
+	});
+
 	it("GIVEN a written note and a blank one WHEN the view is opened again THEN only the written one is there", async () => {
 		const page = await openCuboid();
 		await page.user.click(canvas(page));

@@ -2,7 +2,7 @@
 
 import { Button, TextArea } from "@earendil-works/elanor-react";
 import { ErrorLine, useMessages } from "@earendil-works/pi-roam/v1/web";
-import type { ReactNode } from "react";
+import type { KeyboardEvent, ReactNode } from "react";
 import { messages } from "./messages.ts";
 import { facingWords, MOST_NOTES, written } from "./part-notes.ts";
 import styles from "./part-view.module.css";
@@ -66,6 +66,11 @@ export function NotesPanel({
 						// A note moved to another spot is opened by a tap too.
 						key={`${writing} ${note.spot.at.x} ${note.spot.at.y} ${note.spot.at.z}`}
 						maxLength={4000}
+						onKeyDown={(event) => {
+							if (!isEnter(event)) return;
+							event.preventDefault();
+							if (!sending) keep();
+						}}
 						onValueChange={write}
 						placeholder={t("notePlaceholder")}
 						readOnly={sending}
@@ -86,4 +91,9 @@ export function NotesPanel({
 			<ErrorLine text={error} />
 		</section>
 	);
+}
+
+/** Whether `event` is the Enter that keeps a note: not one with Shift, nor one that ends a word being composed. */
+function isEnter(event: KeyboardEvent): boolean {
+	return event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing;
 }
