@@ -12,13 +12,14 @@ const LONG = { timeout: 30_000 };
 
 describe("the 3D view", () => {
 	/** The owner's page on a new view of `path`. */
-	const open = async (path: string, machine?: string): Promise<ComponentPage> => {
+	const open = async (path: string, machine?: string, oldPath?: string): Promise<ComponentPage> => {
 		const page = await componentPage({ as: "owner" });
 		const view = await page.make(ViewKind);
 		const file = { machine: (machine ?? (await thisMachine())) as MachineId, path };
 		await page.host.root(async (ctx) => {
 			const ref = await ctx.get(ViewKind.contract, { workspace: page.team, thing: view });
-			await withTicks(ref, "write")!.show(file, ctx);
+			const old = oldPath === undefined ? {} : { old: { ...file, path: oldPath } };
+			await withTicks(ref, "write")!.show({ ...file, ...old }, ctx);
 		}, context);
 		page.show(view, PartView);
 		return page;
@@ -36,6 +37,34 @@ describe("the 3D view", () => {
 		await page.screen.findByText("30 × 20 × 15 mm", {}, LONG);
 		await page.screen.findByText("Updated just now");
 		await page.screen.findByText(/^Following · saved .*30.*12:02/, {}, LONG);
+	});
+
+	it("GIVEN a part shown with its old version WHEN the switch is turned on and off THEN what the colours mean shows, and goes", async () => {
+		const folder = await partsFolder();
+		await saveCuboid(`${folder}/new.stl`, 15, 2);
+		await saveCuboid(`${folder}/old.stl`, 10, 1);
+		const page = await open(`${folder}/new.stl`, undefined, `${folder}/old.stl`);
+		const compare = await page.screen.findByRole("switch", { name: "Show what changed since old.stl" }, LONG);
+		assert.equal(page.screen.queryByText("Taken away") === null, true);
+
+		await page.user.click(compare);
+		await page.screen.findByText("Taken away", {}, LONG);
+		page.screen.getByText("Added");
+		page.screen.getByText("30 × 20 × 15 mm");
+
+		await page.user.click(compare);
+		await waitFor(() => assert.equal(page.screen.queryByText("Taken away") === null, true));
+	});
+
+	it("GIVEN an old version that is gone WHEN the switch is turned on THEN the pane says so, and the part stays", async () => {
+		const folder = await partsFolder();
+		await saveCuboid(`${folder}/new.stl`, 15, 2);
+		const page = await open(`${folder}/new.stl`, undefined, `${folder}/old.stl`);
+
+		await page.user.click(await page.screen.findByRole("switch", { name: /old\.stl/ }, LONG));
+
+		await page.screen.findByText(/^Old version: .*Trying again\.$/, {}, LONG);
+		page.screen.getByText("30 × 20 × 15 mm");
 	});
 
 	it("GIVEN a part showing WHEN its file goes away THEN the last version stays, and the pane says so", async () => {

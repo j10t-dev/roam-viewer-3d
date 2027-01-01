@@ -1,3 +1,9 @@
+## [0.4.0]
+
+### Added
+
+- What changed: an agent can show a part with its old version, and a switch shows what was added in green and what was taken away in see-through coral.
+
 ## [0.3.2]
 
 ### Changed

@@ -22,6 +22,8 @@ Each view shows one file. Make a second view to see two parts side by side.
 
 **To tell the agent what to change,** tap or click the part. A numbered dot marks the spot, and a box opens for your note. Enter keeps the note and sends nothing; Shift+Enter makes a new line. Tap other spots to add more, up to 16, then press **Send** to send them all. **Take back** removes a note. To change one you kept, press it in the list or tap its dot. Notes wait in your browser until you send them, also when you reload the page.
 
+**To see what changed,** ask the agent to show the part with its old version. A switch then appears under the part: **Show what changed since** the old file. Turn it on, and what was added is green, what was taken away is see-through coral, and the rest is grey. Turn it off for the plain part.
+
 **To let agents show you parts,** add a 3D view to the workspace: press **…** beside its name in the sidebar, then **New…**, then **3D view**. It can stay empty. The agents of every session in that workspace can then show you files, each in a view of its own session. Agents elsewhere are not offered the tool. When an agent shows a part, the view comes to the front on every screen that has the session open. On a narrow screen, such as a phone, what you were looking at stays, and the view is one tap away in the tabs at the top. Adding a view to a single session does the same for that session alone.
 
 ## How it works
@@ -30,6 +32,7 @@ Each view shows one file. Make a second view to see two parts side by side.
 - **When a file can't be read,** is cut short, or its machine is off: the last version stays, and the pane says why. It keeps trying, and a file that isn't there yet shows as soon as it is.
 - **Access:** the view stores only which file it shows. Whoever looks at it reads the file through Pi Roam's own Files, with their own access. Nothing is ever written to the file.
 - **Notes:** they arrive in the chat as your own message. Each has its spot in the file's own millimetres and which way the surface faces there. The message also names the file and the space the part takes up. Pictures go with it as attachments, each note seen from where you wrote it.
+- **What changed:** both versions keep the place they have in their files, and nothing is lined up for you. The colours are worked out while drawing, for what you can see from where you look: turn the part to see its other sides.
 - **Reading:** [three.js](https://threejs.org) reads STL and 3MF and draws the part. [OpenCascade](https://github.com/kovacsv/occt-import-js) reads STEP. Everything happens in the browser.
 - **Parts stand as in a slicer:** millimetres, Z up, on a 10 mm grid.
 
@@ -44,18 +47,21 @@ OpenCascade's build turns text into code when it starts, which Pi Roam's page fo
 - An STL file doesn't say its unit. It is read as millimetres, as slicers do.
 - It adds about 190 KB, compressed, to every page of Pi Roam, and another 7.6 MB the first time a STEP file is opened.
 - Notes can be left only in a session, by a person who may send messages there. The pictures are stored on the machine the file is on, like other attachments, so that machine has to be reachable to send.
+- A change too small to see isn't coloured: about 0.1 mm on a part 200 mm long, until you zoom in.
+- What changed is right only for parts with closed surfaces, which a part to print has. A round surface saved with another fineness can show thin streaks of both colours where nothing changed.
 - It doesn't slice, measure, edit or show toolpaths.
 
 ## For agents
 
 One tool, offered where a 3D view was added, in the session or in a workspace above it:
 
-`tools.j10t__viewer_3d__view__show({ path, machine?, view? })` shows people a part file and answers `{ view, machine, path, inFront, note? }`.
+`tools.j10t__viewer_3d__view__show({ path, old?, machine?, view? })` shows people a part file and answers `{ view, machine, path, old?, inFront, note? }`.
 
 - `path` is full, or relative to the working folder. The file need not exist yet.
+- `old` is the version before, a file on the same machine, which the person can lay over the new one with a switch that starts off. Export both from the same origin and the same way round. Keep a copy before writing over a file. A call without `old` takes the switch away.
 - `machine` is the one the agent works on when left out.
 - `view` is the session's own first 3D view when left out. If it has none, one is made. A view in a workspace above is left alone.
-- Call it once per file. The view follows later changes by itself.
+- Call it once per file, and again to give another `old`. The view follows later changes by itself.
 - `inFront` is whether the view is in front on a page that has the session open. When it isn't, `note` says why and what to tell people: they are on a narrow screen, a page didn't answer within three seconds, or no page has the session open. A page in a background browser tab counts as well.
 - The agent doesn't see the part, and isn't told whether the file could be read.
 

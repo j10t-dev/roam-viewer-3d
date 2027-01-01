@@ -14,6 +14,7 @@ import {
 	opt,
 	type PiRoamPrincipal,
 	resolvedPath,
+	type Static,
 	str,
 	ThingsList,
 	Workspace,
@@ -39,6 +40,15 @@ import { partFormat } from "./part-format.ts";
 import { viewerPlugin } from "./plugin.ts";
 
 const THINGS = agentTool(Workspace.name, "things");
+const SHOW = agentTool(ViewKind.name, "show");
+
+/** Told to every agent that has the tool: one that used it before in a conversation doesn't read up on it again. */
+const WHEN_CHANGED = {
+	key: "viewer-3d",
+	render: () =>
+		"3D parts: before you change a part, keep a copy of its file. Then show the new one with the copy as `old` " +
+		`(tools.${SHOW}({ path, old })), so that people can switch on what changed.`,
+};
 
 export default defineFacet((host) => {
 	serveChatPages(host);
@@ -46,7 +56,9 @@ export default defineFacet((host) => {
 	contribute(host, viewerPlugin.id("agent"), (self) => {
 		const harness = self.registry(SessionHarness);
 		// Only where people added a 3D view: in their session, or in a workspace above it.
-		thingHarness(self, ViewKind, (views) => (views.length > 0 ? {} : { kindTools: "withheld" }));
+		thingHarness(self, ViewKind, (views) =>
+			views.length > 0 ? { prompt: [WHEN_CHANGED] } : { kindTools: "withheld" },
+		);
 		thingTools(self, ViewKind, {
 			description: "3D views: a pane where people turn a part around, from an STL, 3MF or STEP file it follows.",
 			tools: ({ here }) => [
@@ -73,36 +85,54 @@ function showTool(here: SessionObjects["here"], locationOf: LocationOf) {
 			"`path` is full, or relative to your working folder. `machine` is where the file is " +
 			`(from ${THINGS}({ kind: "pi__environments__machine" })), the one you work on when left out. ` +
 			`\`view\` is the 3D view to use (from ${THINGS} or an earlier answer); left out, your session's first one, made ` +
-			"when there is none. A second view shows two parts side by side. Answers `{ view, machine, path, " +
-			"inFront, note? }`: `inFront` is whether the view is in front on a page that has this session open, and `note` " +
+			"when there is none. A second view shows two parts side by side. Changed a part? Give the version before it as " +
+			"`old`, a file on the same machine: a switch under the part then shows what was added and what was taken away. " +
+			"It starts off, so tell people to turn it on. Both must be exported from the same origin and the same way round: " +
+			"nothing is lined up. Keep a copy of the file before you write over it, and call this again with that copy; a call " +
+			"without `old` takes the switch away. Answers `{ view, machine, " +
+			"path, old?, inFront, note? }`: `inFront` is whether the view is in front on a page that has this session open, and `note` " +
 			"says what to tell people when it isn't. They see the part, you don't: nothing here says whether the file could be read.",
-		parameters: obj({ path: str({ min: 1, max: 4096 }), machine: opt(MachineId), view: opt(ViewId) }),
+		parameters: obj({ path: PathText, old: opt(PathText), machine: opt(MachineId), view: opt(ViewId) }),
 		structuredOutputSchema: obj({
 			view: ViewId,
 			machine: MachineId,
 			path: FilePath,
+			old: opt(FilePath),
 			inFront: bool(),
 			note: opt(str()),
 		}),
 		replay: "safe",
-		execute: async ({ path, machine, view }, api, context) => {
+		execute: async ({ path, old, machine, view }, api, context) => {
 			const location = await locationOf(api.conversationId, context);
-			const file = { machine: machine ?? location?.machine, path: resolvedPath(location?.folder ?? "", path) };
-			if (file.machine === undefined) throw invalid("args", "You work on no machine now: say which `machine`.");
-			if (file.path === undefined) throw invalid("args", `${path} is no full path, and you have no working folder.`);
-			if (partFormat(file.path) === undefined) throw invalid("args", `${file.path} is no STL, 3MF or STEP file.`);
-			const shown = { machine: file.machine, path: file.path };
+			const on = machine ?? location?.machine;
+			if (on === undefined) throw invalid("args", "You work on no machine now: say which `machine`.");
+			const now = partPath(path, location?.folder);
+			const before = old === undefined ? undefined : partPath(old, location?.folder);
+			if (before === now)
+				throw invalid("args", `\`old\` is the new version itself, ${now}: give the copy you kept.`);
+			const shown = { machine: on, path: now };
+			const oldFile = before === undefined ? {} : { old: { machine: on, path: before } };
 			return answered(
 				await chord(async (ctx) => {
 					const chosen = view ?? (await sessionView(here, ctx));
-					await (await getThingWith(ViewKind, chosen, "write", ctx)).show(shown, ctx);
+					await (await getThingWith(ViewKind, chosen, "write", ctx)).show({ ...shown, ...oldFile }, ctx);
 					await (await ctx.get(Shows, {})).show({ thing: chosen }, ctx);
 					const pages = await (await ctx.get(ChatPages, {})).bringForward({ view: chosen }, ctx);
-					return { view: chosen, ...shown, ...seen(pages) };
+					return { view: chosen, ...shown, ...(before === undefined ? {} : { old: before }), ...seen(pages) };
 				}, context),
 			);
 		},
 	});
+}
+
+const PathText = str({ min: 1, max: 4096 });
+
+/** The full path of the part file an agent calls `path`, working in `folder`. */
+function partPath(path: string, folder: string | undefined): Static<typeof FilePath> {
+	const full = resolvedPath(folder ?? "", path);
+	if (full === undefined) throw invalid("args", `${path} is no full path, and you have no working folder.`);
+	if (partFormat(full) === undefined) throw invalid("args", `${full} is no STL, 3MF or STEP file.`);
+	return full;
 }
 
 /** Whether the view is in front on any page, and what to tell people when it isn't. */

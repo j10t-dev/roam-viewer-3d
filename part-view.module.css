@@ -34,6 +34,32 @@
 	flex: 1 1 12rem;
 }
 
+.switch {
+	display: flex;
+	flex: 1 1 12rem;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	overflow-wrap: anywhere;
+	cursor: pointer;
+}
+
+.colours {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--semantic-dimension-space-gap-small);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.colour {
+	display: inline-block;
+	inline-size: 0.8em;
+	block-size: 0.8em;
+	margin-inline-end: 0.4em;
+	border-radius: var(--semantic-dimension-radius-small);
+}
+
 .stage {
 	position: relative;
 	flex: 1;

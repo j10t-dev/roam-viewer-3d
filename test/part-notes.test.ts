@@ -126,6 +126,12 @@ On \`/parts/bracket.3mf\` (laptop). The picture shows each spot as a numbered do
 		);
 	});
 
+	it("GIVEN an old version laid over the part WHEN a note is sent THEN the agent reads what the colours in the picture mean", () => {
+		const message = notesMessage([note("Too thin")], { ...part, laidOver: "/parts/bracket-old.3mf" });
+
+		assert.match(message, /green was added since `\/parts\/bracket-old\.3mf`, and see-through coral was taken away/);
+	});
+
 	it("GIVEN a file saved again since a note was written WHEN it is sent THEN that note says so", () => {
 		const message = notesMessage([note("Old", undefined, 500), note("New")], part);
 

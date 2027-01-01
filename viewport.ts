@@ -2,6 +2,7 @@
 // changed.
 
 import {
+	type Box3,
 	type BufferGeometry,
 	DirectionalLight,
 	EdgesGeometry,
@@ -23,6 +24,7 @@ import {
 	WebGLRenderer,
 } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { changesOf, type Piece, unchangedMaterial } from "./changes.ts";
 import type { Part } from "./part.ts";
 import { DOT, freeDot, numberedDot } from "./part-marks.ts";
 import { NOTES_PER_PICTURE, type PartNote, type Point, type Spot } from "./part-notes.ts";
@@ -33,9 +35,12 @@ export type Tap = { readonly note: number } | { readonly spot: Spot };
 
 /** A canvas that draws a part. */
 export type Viewport = {
-	/** Draws `part` in place of the one before. The first is framed; later ones keep the angle and zoom. */
-	show(part: Part): void;
-	/** Frames the part again, seen from its front left. */
+	/**
+	 * Draws `part` in place of the one before, and with `old` what changed since that version. The first is framed; later
+	 * ones keep the angle and zoom.
+	 */
+	show(part: Part, old?: Part): void;
+	/** Frames the part again, with the old one if that is laid over it, seen from its front left. */
 	resetView(): void;
 	/** Marks where `notes` are with numbered dots, the one being written darker. */
 	markNotes(notes: readonly PartNote[], writing: number | undefined): void;
@@ -56,7 +61,7 @@ const GRID = 0x80868f;
  * Draws on `canvas`, which its page sizes, and tells `onTap` what is tapped. Throws where the browser has no WebGL.
  */
 export function openViewport(canvas: HTMLCanvasElement, onTap: (tap: Tap) => void): Viewport {
-	const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true });
+	const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true, stencil: true });
 	renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 	const camera = new PerspectiveCamera(32);
 	camera.up.set(0, 0, 1);
@@ -69,7 +74,9 @@ export function openViewport(canvas: HTMLCanvasElement, onTap: (tap: Tap) => voi
 	controls.addEventListener("change", draw);
 	// The browser may take the graphics card away, most of all on a phone, and gives back an empty canvas.
 	canvas.addEventListener("webglcontextrestored", draw);
-	let shown: { readonly part: Part; readonly drawing: Object3D; readonly standing: Group } | undefined;
+	let shown:
+		| { readonly part: Part; readonly drawing: Object3D; readonly standing: Group; readonly space: Box3 }
+		| undefined;
 	let dots: Group[] = [];
 	let marked: { readonly notes: readonly PartNote[]; readonly writing: number | undefined } = {
 		notes: [],
@@ -78,11 +85,10 @@ export function openViewport(canvas: HTMLCanvasElement, onTap: (tap: Tap) => voi
 
 	const resetView = (): void => {
 		if (shown === undefined) return;
-		const { width, depth, height } = shown.part;
-		const radius = Math.hypot(width, depth, height) / 2;
+		const radius = shown.space.getSize(new Vector3()).length() / 2;
 		const narrowest = Math.min(1, camera.aspect);
 		const distance = (1.1 * radius) / Math.sin((camera.fov / 2) * (Math.PI / 180)) / narrowest;
-		controls.target.set(0, 0, height / 2);
+		shown.space.getCenter(controls.target);
 		camera.position.set(-0.55, -1, 0.62).setLength(distance).add(controls.target);
 		camera.near = radius / 100;
 		camera.far = distance * 20;
@@ -239,15 +245,19 @@ export function openViewport(canvas: HTMLCanvasElement, onTap: (tap: Tap) => voi
 			}
 			return Promise.all(sheets.map(jpegOf));
 		},
-		show(part) {
+		show(part, old) {
 			if (shown !== undefined) {
 				scene.remove(shown.drawing);
 				free(shown.drawing);
 			}
-			const { drawing, standing } = drawingOf(part);
+			const { drawing, standing } = drawingOf(part, old);
 			scene.add(drawing);
 			drawing.updateMatrixWorld();
-			shown = { part, drawing, standing };
+			const space = part.box
+				.clone()
+				.union(old?.box ?? part.box)
+				.translate(standing.position);
+			shown = { part, drawing, standing, space };
 			placeDots();
 			fitAndDraw();
 		},
@@ -285,15 +295,15 @@ function pointOf({ x, y, z }: Vector3): Point {
 	return { x, y, z };
 }
 
-/** `part` standing in the middle of the grid, its edges outlined, and the part alone in it. */
-function drawingOf({ model, box, width, depth }: Part): { readonly drawing: Object3D; readonly standing: Group } {
-	const plastic = new MeshStandardMaterial({ color: PLASTIC, roughness: 0.62, flatShading: true });
+/** `part` standing in the middle of the grid, its edges outlined, with what changed since `old`, and the part alone in it. */
+function drawingOf(part: Part, old: Part | undefined): { readonly drawing: Object3D; readonly standing: Group } {
+	const { box, width, depth } = part;
+	const plastic =
+		old === undefined
+			? new MeshStandardMaterial({ color: PLASTIC, roughness: 0.62, flatShading: true })
+			: unchangedMaterial();
 	const outline = new LineBasicMaterial({ color: OUTLINE, transparent: true, opacity: 0.55 });
-	const pieces: Mesh[] = [];
-	model.updateWorldMatrix(false, true);
-	model.traverse((node) => {
-		if (node instanceof Mesh) pieces.push(node);
-	});
+	const pieces = piecesOf(part);
 	const outlined = pieces.reduce((sum, { geometry }) => sum + trianglesIn(geometry), 0) <= LARGEST_OUTLINED;
 	// Drawn through meshes of its own, so that the part itself stays as it was read.
 	const standing = new Group().add(
@@ -312,7 +322,22 @@ function drawingOf({ model, box, width, depth }: Part): { readonly drawing: Obje
 	grid.rotation.x = Math.PI / 2;
 	// Just below the part, so that its underside and the grid don't flicker through each other.
 	grid.position.z = -0.05;
-	return { drawing: new Group().add(standing, grid), standing };
+	const drawing = new Group().add(standing, grid);
+	if (old !== undefined) {
+		const changes = changesOf(pieces, piecesOf(old));
+		changes.position.copy(standing.position);
+		drawing.add(changes);
+	}
+	return { drawing, standing };
+}
+
+function piecesOf({ model }: Part): Piece[] {
+	const pieces: Piece[] = [];
+	model.updateWorldMatrix(false, true);
+	model.traverse((node) => {
+		if (node instanceof Mesh) pieces.push(node);
+	});
+	return pieces;
 }
 
 function trianglesIn({ index, attributes }: BufferGeometry): number {

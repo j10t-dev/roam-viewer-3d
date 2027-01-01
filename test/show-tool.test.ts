@@ -68,18 +68,21 @@ describe("j10t__viewer_3d__view__show", () => {
 		await agent.held(view, () => true, context);
 		return view;
 	};
+	/** The instructions the agent was given. */
+	const toldAgent = (): string => [...agent.sections().values()].join("\n");
 	const isOffered = async (): Promise<boolean> =>
 		(await run(`return "offered:" + ("j10t__viewer_3d__view__show" in tools);`)).includes("offered:true");
 
 	describe("who is offered it", () => {
 		it("GIVEN a session with no 3D view in or above it WHEN its agent works THEN it is neither offered nor told of it", async () => {
 			assert.equal(await isOffered(), false);
-			assert.doesNotMatch(JSON.stringify(agent.sections()), /viewer_3d/);
+			assert.doesNotMatch(toldAgent(), /viewer_3d/);
 		});
 
 		it("GIVEN a 3D view above the session WHEN it is added and removed THEN the agent is offered the tool and loses it", async () => {
 			const view = await addAbove();
 			assert.equal(await isOffered(), true);
+			assert.match(toldAgent(), /keep a copy of its file.*j10t__viewer_3d__view__show/);
 
 			await things.remove({ workspace: things.pi, thing: view }, context);
 
@@ -109,6 +112,14 @@ describe("j10t__viewer_3d__view__show", () => {
 			return JSON.stringify({ path, machine });`);
 
 			assert.ok(answer.includes(JSON.stringify({ path: `${WORKING_FOLDER}/out/bracket.3mf`, machine })), answer);
+		});
+
+		it("GIVEN the file itself or no part as the old version WHEN it is shown THEN the agent is refused", async () => {
+			const answer = await run(`
+			const show = (old) => tools.j10t__viewer_3d__view__show({ path: "/parts/new.stl", old }).then(({ old }) => old, String);
+			return JSON.stringify([await show("/parts/old.stl"), await show("/parts/new.stl"), await show("/parts/old.txt")]);`);
+
+			assert.match(answer, /\["\/parts\/old\.stl",".*is the new version itself.*",".*no STL, 3MF or STEP.*"\]/);
 		});
 
 		it("GIVEN a file that is no part WHEN it is shown THEN the agent is refused and no empty view is left", async () => {

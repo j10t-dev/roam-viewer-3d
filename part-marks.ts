@@ -15,10 +15,11 @@ const WRITING_INK = "#0b3d91";
 export function numberedDot(number: number, { writing }: { readonly writing: boolean }): Group {
 	const map = new CanvasTexture(dotPicture(number, writing ? WRITING_INK : INK));
 	map.colorSpace = SRGBColorSpace;
-	const seen = new Sprite(new SpriteMaterial({ map, sizeAttenuation: false }));
+	const seen = new Sprite(new SpriteMaterial({ map, sizeAttenuation: false, alphaTest: 0.01 }));
 	const hidden = new Sprite(new SpriteMaterial({ map, sizeAttenuation: false, depthTest: false, opacity: 0.35 }));
-	seen.renderOrder = 2;
-	hidden.renderOrder = 1;
+	// Before the old version that may be laid over the part, so that its colour only tints the dot.
+	seen.renderOrder = 0.5;
+	hidden.renderOrder = 3;
 	return new Group().add(hidden, seen);
 }
 

@@ -17,9 +17,9 @@ import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "rea
 import { InFront } from "./bring-forward.tsx";
 import type { FileOnMachine, ViewId, ViewKind } from "./contract.ts";
 import { FileChooser } from "./file-chooser.tsx";
-import { type FollowedPart, LARGEST_FILE } from "./followed-part.ts";
 import { messages } from "./messages.ts";
 import { NotesPanel } from "./notes-panel.tsx";
+import { OldVersion } from "./old-version.tsx";
 import type { Part } from "./part.ts";
 import { type PartFormat, partFormat } from "./part-format.ts";
 import type { PartNote } from "./part-notes.ts";
@@ -27,6 +27,7 @@ import styles from "./part-view.module.css";
 import { useFollowedPart } from "./use-followed-part.ts";
 import { usePageVisible } from "./use-page-visible.ts";
 import { usePartNotes } from "./use-part-notes.ts";
+import { useStateText } from "./use-state-text.ts";
 import { openViewport, type Tap, type Viewport } from "./viewport.ts";
 
 const CHOOSER = "chooser";
@@ -40,7 +41,7 @@ export function PartPane({ held, thing, workspace }: ThingViewProps<typeof ViewK
 		setInFront(paneShown);
 		return () => setInFront(false);
 	}, [paneShown, setInFront]);
-	const { file } = held.data.shown;
+	const { file, old } = held.data.shown;
 	const format = file === undefined ? undefined : partFormat(file.path);
 	const write = held.can.write;
 	const choose =
@@ -68,6 +69,7 @@ export function PartPane({ held, thing, workspace }: ThingViewProps<typeof ViewK
 					key={`${file.machine} ${file.path}`}
 					file={file}
 					format={format}
+					old={old}
 					view={thing}
 					workspace={workspace}
 					choose={choose}
@@ -88,12 +90,14 @@ export function PartPane({ held, thing, workspace }: ThingViewProps<typeof ViewK
 function FollowedFile({
 	file,
 	format,
+	old,
 	view,
 	workspace,
 	choose,
 }: {
 	readonly file: FileOnMachine;
 	readonly format: PartFormat;
+	readonly old: FileOnMachine | undefined;
 	readonly view: ViewId;
 	readonly workspace: WorkspaceId;
 	readonly choose: ReactNode;
@@ -104,6 +108,8 @@ function FollowedFile({
 	const followed = useFollowedPart(file, format, { workspace, watched: paneShown && pageVisible });
 	const state = useStateText(followed);
 	const part = Option.getOrUndefined(followed.part);
+	const oldFormat = old === undefined ? undefined : partFormat(old.path);
+	const [laidOver, setLaidOver] = useState<Part>();
 	const viewport = useRef<Viewport>(undefined);
 	const partNotes = usePartNotes(view, file, workspace);
 	const machines = useMachines(workspace);
@@ -129,6 +135,7 @@ function FollowedFile({
 						name={lastName(file.path)}
 						notes={partNotes?.notes ?? NO_NOTES}
 						onTap={(tap) => partNotes?.tap(tap, part.saved)}
+						old={laidOver}
 						part={part}
 						viewport={viewport}
 						writing={partNotes?.writing}
@@ -138,11 +145,27 @@ function FollowedFile({
 					<span className={`${styles.quiet} ${styles.hint}`}>{t("tapForNote")}</span>
 				)}
 			</div>
+			{part === undefined || old === undefined || oldFormat === undefined ? null : (
+				<OldVersion
+					file={old}
+					format={oldFormat}
+					key={`${old.machine} ${old.path}`}
+					onLaidOver={setLaidOver}
+					workspace={workspace}
+				/>
+			)}
 			{part === undefined || partNotes === undefined ? null : (
 				<NotesPanel
 					onSend={() =>
-						void partNotes.send({ path: file.path, machine, saved: part.saved, box: part.box }, async (notes) =>
-							viewport.current === undefined ? [] : viewport.current.picturesOf(notes),
+						void partNotes.send(
+							{
+								path: file.path,
+								machine,
+								saved: part.saved,
+								box: part.box,
+								laidOver: laidOver === undefined ? undefined : old?.path,
+							},
+							async (notes) => (viewport.current === undefined ? [] : viewport.current.picturesOf(notes)),
 						)
 					}
 					partNotes={partNotes}
@@ -170,10 +193,11 @@ function FollowedFile({
 
 const NO_NOTES: readonly PartNote[] = [];
 
-/** Draws `part` with its `notes`, giving its caller the `viewport` while it is there. */
+/** Draws `part` with its `notes`, and what changed since `old` if that is given, giving its caller the `viewport` while it is there. */
 function PartCanvas({
 	name,
 	part,
+	old,
 	notes,
 	writing,
 	onTap,
@@ -181,6 +205,7 @@ function PartCanvas({
 }: {
 	readonly name: string;
 	readonly part: Part;
+	readonly old: Part | undefined;
 	readonly notes: readonly PartNote[];
 	readonly writing: number | undefined;
 	readonly onTap: (tap: Tap) => void;
@@ -204,7 +229,7 @@ function PartCanvas({
 			viewport.current = undefined;
 		};
 	}, [viewport]);
-	useEffect(() => viewport.current?.show(part), [part, viewport]);
+	useEffect(() => viewport.current?.show(part, old), [part, old, viewport]);
 	useEffect(() => viewport.current?.markNotes(notes, writing), [notes, writing, viewport]);
 	return drawable ? (
 		<canvas aria-label={t("part", name)} className={styles.canvas} ref={canvas} role="img" />
@@ -213,41 +238,4 @@ function PartCanvas({
 			<Text>{t("noWebgl")}</Text>
 		</div>
 	);
-}
-
-/** How long a new version is pointed out, in milliseconds. */
-const UPDATED_FOR = 4000;
-
-/** How the file stands, in words. */
-function useStateText({ state, part }: FollowedPart): string {
-	const { t } = useMessages(messages);
-	const updated = useJustUpdated(Option.getOrUndefined(part));
-	const lastVersion = Option.isSome(part) ? ` ${t("lastVersion")}` : "";
-	switch (state._tag) {
-		case "Opening":
-			return t("opening");
-		case "Following":
-			return updated ? t("updated") : t("following", state.saved);
-		case "TooLarge":
-			return t("tooLarge", state.size, LARGEST_FILE) + lastVersion;
-		case "Unreadable":
-			return t("unreadable", state.reason) + lastVersion;
-		case "Unavailable":
-			return t("unavailable", state.reason) + lastVersion;
-	}
-}
-
-/** Whether `part` took the place of another a moment ago. */
-function useJustUpdated(part: Part | undefined): boolean {
-	const before = useRef(part);
-	const [updated, setUpdated] = useState(false);
-	useEffect(() => {
-		const replaced = before.current !== undefined && before.current !== part;
-		before.current = part;
-		if (!replaced) return;
-		setUpdated(true);
-		const timer = setTimeout(() => setUpdated(false), UPDATED_FOR);
-		return () => clearTimeout(timer);
-	}, [part]);
-	return updated;
 }

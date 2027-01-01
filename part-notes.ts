@@ -62,10 +62,12 @@ export type NotedPart = {
 	readonly machine: string;
 	readonly saved: number;
 	readonly box: Pick<Box3, "min" | "max">;
+	/** The file of the old version laid over the part, if one is. */
+	readonly laidOver?: string | undefined;
 };
 
 /** What the agent reads: each note with its spot, then which file it is and how its axes run. */
-export function notesMessage(notes: readonly PartNote[], { path, machine, saved, box }: NotedPart): string {
+export function notesMessage(notes: readonly PartNote[], { path, machine, saved, box, laidOver }: NotedPart): string {
 	const spots = notes.map(({ spot: { at, facing }, saved: noted, text }, index) => {
 		const number = index + 1;
 		const point = `X ${tenths(at.x)}, Y ${tenths(at.y)}, Z ${tenths(at.z)} mm`;
@@ -76,9 +78,13 @@ export function notesMessage(notes: readonly PartNote[], { path, machine, saved,
 	const spans = (["x", "y", "z"] as const).map(
 		(axis) => `${axis.toUpperCase()} ${tenths(box.min[axis])} to ${tenths(box.max[axis])}`,
 	);
+	const colours =
+		laidOver === undefined
+			? ""
+			: ` In the picture, green was added since \`${laidOver}\`, and see-through coral was taken away: it is not in this file.`;
 	return [
 		...spots,
-		`On \`${path}\` (${machine}). The picture shows each spot as a numbered dot. Spots are in the file's own millimetres: Z up, front towards -Y. The part spans ${spans.join(", ")}.`,
+		`On \`${path}\` (${machine}). The picture shows each spot as a numbered dot. Spots are in the file's own millimetres: Z up, front towards -Y. The part spans ${spans.join(", ")}.${colours}`,
 	].join("\n\n");
 }
 

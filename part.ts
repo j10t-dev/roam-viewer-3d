@@ -44,13 +44,20 @@ export const readPart = Effect.fnUntraced(function* (
 	bytes: ArrayBuffer,
 ): Effect.fn.Return<Part, PartUnreadable | StepReaderMissing> {
 	const model = yield* readModel(format, bytes);
-	const box = new Box3().setFromObject(model, true);
-	if (box.isEmpty()) return yield* new PartUnreadable({ reason: "there is no shape in it" });
-	const { x, y, z } = box.getSize(new Vector3());
+	const part = partOf(model);
+	if (part.box.isEmpty()) return yield* new PartUnreadable({ reason: "there is no shape in it" });
+	const longest = Math.max(part.width, part.depth, part.height);
 	// Written this way round so that a side that is no number is refused too.
-	if (!(Math.max(x, y, z) <= LONGEST_SIDE)) return yield* new PartUnreadable({ reason: "its size makes no sense" });
-	return { model, box, width: x, depth: y, height: z };
+	if (!(longest <= LONGEST_SIDE)) return yield* new PartUnreadable({ reason: "its size makes no sense" });
+	return part;
 });
+
+/** `model` with the space it takes up. */
+export function partOf(model: Object3D): Part {
+	const box = new Box3().setFromObject(model, true);
+	const { x, y, z } = box.getSize(new Vector3());
+	return { model, box, width: x, depth: y, height: z };
+}
 
 function readModel(
 	format: PartFormat,

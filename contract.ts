@@ -1,7 +1,7 @@
 // The one kind, and how a session's agent and the pages showing the session speak. Data only: every facet imports it.
 //
 // The kind: a 3D view (`j10t.viewer-3d.view`), a pane that shows one part file of one machine. It keeps only which file
-// that is. Whoever looks at it reads the file through Roam's Files, as themselves.
+// that is, and which holds the version before it. Whoever looks at it reads the file through Roam's Files, as themselves.
 
 import {
 	arr,
@@ -30,17 +30,20 @@ export { messages } from "./messages.ts";
 export const FileOnMachine = obj({ machine: MachineId, path: FilePath });
 export type FileOnMachine = Static<typeof FileOnMachine>;
 
-/** What a view shows; `file` is absent until one is chosen. */
-export const Shown = obj({ file: opt(FileOnMachine) });
+const ShownV1 = obj({ file: opt(FileOnMachine) });
+
+/** What a view shows: `file`, absent until one is chosen, and the version before it in `old`, if it was given one. */
+export const Shown = obj({ file: opt(FileOnMachine), old: opt(FileOnMachine) });
+export type Shown = Static<typeof Shown>;
 
 /** A view's one page view. */
 export const PartView = viewerPlugin.view("part");
 
-/** A 3D view: which file it shows, and a method choosing another. */
-export const ViewKind = viewerPlugin.thing("view", {
+/** The view before it could take an old version: what is below changes it. */
+export const ViewKindV1 = viewerPlugin.thing("view", {
 	version: 1,
 	make: { atLeast: editor },
-	state: { shown: Shown },
+	state: { shown: ShownV1 },
 	methods: {
 		/** Chooses the file, which need not be there yet. Refused (`notAPart`) for one that is no STL, 3MF or STEP. */
 		show: method(FileOnMachine),
@@ -50,6 +53,11 @@ export const ViewKind = viewerPlugin.thing("view", {
 		write: { label: messages.message("tickWrite"), gives: ["read", "show"], atLeast: participant },
 	},
 });
+
+/** A 3D view: which file it shows, with the version before it if it was given one, and a method choosing them. */
+export const ViewKind = ViewKindV1.evolve((edit) =>
+	edit.state("shown", Shown).args("show", obj({ machine: MachineId, path: FilePath, old: opt(FileOnMachine) })),
+);
 
 export type ViewId = IdOf<typeof ViewKind>;
 export const ViewId = str<ViewId>();
