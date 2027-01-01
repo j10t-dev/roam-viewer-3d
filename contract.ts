@@ -1,7 +1,24 @@
-// The one kind: a 3D view (`j10t.viewer-3d.view`), a pane that shows one part file of one machine. It keeps only which
-// file that is. Whoever looks at it reads the file through Roam's Files, as themselves. Data only: every facet imports it.
+// The one kind, and how a session's agent and the pages showing the session speak. Data only: every facet imports it.
+//
+// The kind: a 3D view (`j10t.viewer-3d.view`), a pane that shows one part file of one machine. It keeps only which file
+// that is. Whoever looks at it reads the file through Roam's Files, as themselves.
 
-import { editor, type IdOf, method, obj, opt, participant, type Static, str, viewer } from "@earendil-works/pi-roam/v1";
+import {
+	arr,
+	bool,
+	editor,
+	type IdOf,
+	int,
+	method,
+	obj,
+	opt,
+	participant,
+	Session,
+	SessionId,
+	type Static,
+	str,
+	viewer,
+} from "@earendil-works/pi-roam/v1";
 import { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { FilePath } from "@earendil-works/pi-roam/v1/files";
 import { messages } from "./messages.ts";
@@ -36,3 +53,28 @@ export const ViewKind = viewerPlugin.thing("view", {
 
 export type ViewId = IdOf<typeof ViewKind>;
 export const ViewId = str<ViewId>();
+
+/** An agent's wish to every page that shows its session: bring `view` to the front. */
+export const Ask = obj({ ask: int(), view: ViewId });
+export type Ask = Static<typeof Ask>;
+
+/** Whether the view of `ask` is in front on one page. */
+export const PageAnswer = obj({ ask: int(), inFront: bool() });
+export type PageAnswer = Static<typeof PageAnswer>;
+
+/** Held by each page that shows the session, on the session's worker. */
+export const ChatPage = viewerPlugin.remote(
+	"chat-page",
+	{
+		version: 1,
+		params: { session: SessionId },
+		hostAddress: ({ session }) => Session({ session }),
+		admission: obj({}),
+		state: { asks: arr(Ask) },
+		methods: { answer: method(PageAnswer) },
+		// The agent thing's own tick: everyone who sees the session.
+		ticks: { read: { gives: ["asks", "answer"] } },
+	},
+	// A page that went on to another session is gone at once: it can't answer.
+	{ linger: false },
+);

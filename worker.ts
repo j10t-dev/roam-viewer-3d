@@ -1,7 +1,9 @@
-// The view for the session's agents: one tool that shows people a part file. It reads and writes no file itself.
+// The view for the session's agents: one tool that shows people a part file, and says whether they see it. It reads and
+// writes no file itself.
 
 import {
 	agentTool,
+	bool,
 	type Context,
 	type Ctx,
 	contribute,
@@ -31,6 +33,7 @@ import {
 	thingHarness,
 	thingTools,
 } from "@earendil-works/pi-roam/v1/worker/harness";
+import { ChatPages, type OnPages, serveChatPages } from "./chat-pages.ts";
 import { ViewId, ViewKind } from "./contract.ts";
 import { partFormat } from "./part-format.ts";
 import { viewerPlugin } from "./plugin.ts";
@@ -38,6 +41,7 @@ import { viewerPlugin } from "./plugin.ts";
 const THINGS = agentTool(Workspace.name, "things");
 
 export default defineFacet((host) => {
+	serveChatPages(host);
 	// The tool reads where the conversation works from the open harness, a registry only a host-lifetime object reads.
 	contribute(host, viewerPlugin.id("agent"), (self) => {
 		const harness = self.registry(SessionHarness);
@@ -69,10 +73,17 @@ function showTool(here: SessionObjects["here"], locationOf: LocationOf) {
 			"`path` is full, or relative to your working folder. `machine` is where the file is " +
 			`(from ${THINGS}({ kind: "pi__environments__machine" })), the one you work on when left out. ` +
 			`\`view\` is the 3D view to use (from ${THINGS} or an earlier answer); left out, your session's first one, made ` +
-			"when there is none. A second view shows two parts side by side. Answers `{ view, machine, path }`. People see " +
-			"the part, you don't: it says nothing about whether the file could be read.",
+			"when there is none. A second view shows two parts side by side. Answers `{ view, machine, path, " +
+			"inFront, note? }`: `inFront` is whether the view is in front on a page that has this session open, and `note` " +
+			"says what to tell people when it isn't. They see the part, you don't: nothing here says whether the file could be read.",
 		parameters: obj({ path: str({ min: 1, max: 4096 }), machine: opt(MachineId), view: opt(ViewId) }),
-		structuredOutputSchema: obj({ view: ViewId, machine: MachineId, path: FilePath }),
+		structuredOutputSchema: obj({
+			view: ViewId,
+			machine: MachineId,
+			path: FilePath,
+			inFront: bool(),
+			note: opt(str()),
+		}),
 		replay: "safe",
 		execute: async ({ path, machine, view }, api, context) => {
 			const location = await locationOf(api.conversationId, context);
@@ -86,12 +97,30 @@ function showTool(here: SessionObjects["here"], locationOf: LocationOf) {
 					const chosen = view ?? (await sessionView(here, ctx));
 					await (await getThingWith(ViewKind, chosen, "write", ctx)).show(shown, ctx);
 					await (await ctx.get(Shows, {})).show({ thing: chosen }, ctx);
-					return { view: chosen, ...shown };
+					const pages = await (await ctx.get(ChatPages, {})).bringForward({ view: chosen }, ctx);
+					return { view: chosen, ...shown, ...seen(pages) };
 				}, context),
 			);
 		},
 	});
 }
+
+/** Whether the view is in front on any page, and what to tell people when it isn't. */
+function seen({ inFront, behind, silent }: OnPages): { inFront: boolean; note?: string } {
+	if (inFront > 0) return { inFront: true };
+	if (behind > 0) return { inFront: false, note: ONE_TAP_AWAY };
+	return { inFront: false, note: silent > 0 ? NOT_BROUGHT : NO_PAGE };
+}
+
+const ONE_TAP_AWAY =
+	"This session is open on a narrow screen, such as a phone, where what they were looking at stays. " +
+	"Tell them the part is one tap away: the 3D view's tab at the top.";
+const NOT_BROUGHT =
+	"A page has this session open but didn't bring the 3D view to the front. " +
+	"Tell them to press its tab, or to reload the page if it has none.";
+const NO_PAGE =
+	"No page with this session open answered, so the part is chosen but likely nobody sees it. " +
+	"Tell them to open this session and press the 3D view's tab, or to open the view from the + if it has none.";
 
 /** The session's first 3D view, made when it has none. */
 async function sessionView(here: SessionObjects["here"], ctx: Ctx<PiRoamPrincipal>): Promise<ViewId> {

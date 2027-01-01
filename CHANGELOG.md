@@ -1,3 +1,10 @@
+## [0.3.1]
+
+### Fixed
+
+- A part an agent shows comes to the front, also when the view was already open behind another tab.
+- The agent is told when the view is in front on no page: on a phone at the chat, or with the session open nowhere.
+
 ## [0.3.0]
 
 ### Added

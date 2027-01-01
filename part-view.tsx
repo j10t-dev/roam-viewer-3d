@@ -7,12 +7,14 @@ import {
 	RestartAltIcon,
 	type ThingViewProps,
 	useMessages,
+	usePageSlot,
 	useSheet,
 } from "@earendil-works/pi-roam/v1/web";
 import { useMachines } from "@earendil-works/pi-roam/v1/web/environments";
 import { usePaneShown } from "@earendil-works/pi-roam/v1/web/layout";
 import * as Option from "effect/Option";
 import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
+import { InFront } from "./bring-forward.tsx";
 import type { FileOnMachine, ViewId, ViewKind } from "./contract.ts";
 import { FileChooser } from "./file-chooser.tsx";
 import { type FollowedPart, LARGEST_FILE } from "./followed-part.ts";
@@ -32,6 +34,12 @@ const CHOOSER = "chooser";
 export function PartPane({ held, thing, workspace }: ThingViewProps<typeof ViewKind, readonly ["shown"]>): ReactNode {
 	const { t } = useMessages(messages);
 	const sheet = useSheet();
+	const paneShown = usePaneShown();
+	const [, setInFront] = usePageSlot(InFront, thing);
+	useEffect(() => {
+		setInFront(paneShown);
+		return () => setInFront(false);
+	}, [paneShown, setInFront]);
 	const { file } = held.data.shown;
 	const format = file === undefined ? undefined : partFormat(file.path);
 	const write = held.can.write;

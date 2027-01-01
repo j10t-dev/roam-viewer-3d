@@ -1,9 +1,9 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "j10t.viewer-3d",
-	"version": "0.3.0",
+	"version": "0.3.1",
 	"title": "3D view",
 	"description": "Shows an STL, 3MF or STEP file from a machine as a part you can turn, and follows it as it changes.",
 	"icon": "shapes",
-	"requires": ["pi.environments", "pi.files", "pi.harness", "pi.layout", "pi.sessions"]
+	"requires": ["pi.environments", "pi.files", "pi.harness", "pi.layout", "pi.sessions", "pi.transcript"]
 }

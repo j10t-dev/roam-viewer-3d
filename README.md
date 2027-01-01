@@ -22,7 +22,7 @@ Each view shows one file. Make a second view to see two parts side by side.
 
 **To tell the agent what to change,** tap or click the part. A numbered dot marks the spot, and a box opens for your note. Tap other spots to add more, up to 16, then press **Send**. **Take back** removes a note. To change one you kept, press it in the list or tap its dot. Notes wait in your browser until you send them, also when you reload the page.
 
-**To let agents show you parts,** add a 3D view to the workspace: press **…** beside its name in the sidebar, then **New…**, then **3D view**. It can stay empty. The agents of every session in that workspace can then show you files, each in a view of its own session. Agents elsewhere are not offered the tool. Adding a view to a single session does the same for that session alone.
+**To let agents show you parts,** add a 3D view to the workspace: press **…** beside its name in the sidebar, then **New…**, then **3D view**. It can stay empty. The agents of every session in that workspace can then show you files, each in a view of its own session. Agents elsewhere are not offered the tool. When an agent shows a part, the view comes to the front on every screen that has the session open. On a narrow screen, such as a phone, what you were looking at stays, and the view is one tap away in the tabs at the top. Adding a view to a single session does the same for that session alone.
 
 ## How it works
 
@@ -50,12 +50,13 @@ OpenCascade's build turns text into code when it starts, which Pi Roam's page fo
 
 One tool, offered where a 3D view was added, in the session or in a workspace above it:
 
-`tools.j10t__viewer_3d__view__show({ path, machine?, view? })` shows people a part file and answers `{ view, machine, path }`.
+`tools.j10t__viewer_3d__view__show({ path, machine?, view? })` shows people a part file and answers `{ view, machine, path, inFront, note? }`.
 
 - `path` is full, or relative to the working folder. The file need not exist yet.
 - `machine` is the one the agent works on when left out.
 - `view` is the session's own first 3D view when left out. If it has none, one is made. A view in a workspace above is left alone.
 - Call it once per file. The view follows later changes by itself.
+- `inFront` is whether the view is in front on a page that has the session open. When it isn't, `note` says why and what to tell people: they are on a narrow screen, a page didn't answer within three seconds, or no page has the session open. A page in a background browser tab counts as well.
 - The agent doesn't see the part, and isn't told whether the file could be read.
 
 ## Develop
