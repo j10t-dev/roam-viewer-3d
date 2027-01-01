@@ -1,0 +1,65 @@
+# 3D view
+
+A pane beside the conversation that shows an STL, 3MF or STEP file as a part you can turn. Save the file again and the part changes, while your angle and zoom stay.
+
+![A 3D view showing a bracket from a STEP file, with its size in millimetres and when the file was saved](docs/3d-view.png)
+
+## Install
+
+```sh
+pi-roam plugin install git:github.com/j10t-dev/roam-viewer-3d
+```
+
+It needs Pi Roam 1.12 or newer, and a browser with WebGL.
+
+## Use it
+
+1. In a session, press **+** beside the tabs, then **New…**, then **3D view**.
+2. Press **Choose file…** and pick a file on any machine you can use there.
+3. Drag to turn the part, scroll or pinch to zoom, and drag with the right button or two fingers to move it.
+
+Or ask the session's agent to show you a file. Each view shows one file. Make a second view to see two parts side by side.
+
+## How it works
+
+- **Following:** while the pane is in front, it looks at the file every two seconds. It loads a new version once two looks in a row find the same size and time, so that a program can finish writing.
+- **When a file can't be read,** is cut short, or its machine is off: the last version stays, and the pane says why. It keeps trying, and a file that isn't there yet shows as soon as it is.
+- **Access:** the view stores only which file it shows. Whoever looks at it reads the file through Pi Roam's own Files, with their own access. Nothing is ever written to the file.
+- **Reading:** [three.js](https://threejs.org) reads STL and 3MF and draws the part. [OpenCascade](https://github.com/kovacsv/occt-import-js) reads STEP. Everything happens in the browser.
+- **Parts stand as in a slicer:** millimetres, Z up, on a 10 mm grid.
+
+OpenCascade's build turns text into code when it starts, which Pi Roam's page forbids. It therefore runs in a background worker with rules of its own, and the page's rules stay as they are.
+
+## Limits
+
+- Files of up to 100 MB.
+- STEP is slow. Most files take a few seconds. One of 40 MB took about 30 seconds and 1.5 GB of memory on a laptop, which is too much for most phones.
+- Hiding the pane, or locking the phone, stops a load that isn't finished. It starts again when the pane shows.
+- A part is drawn in one colour. Colours in a 3MF or STEP file are not shown.
+- An STL file doesn't say its unit. It is read as millimetres, as slicers do.
+- It adds about 190 KB, compressed, to every page of Pi Roam, and another 7.6 MB the first time a STEP file is opened.
+- It doesn't slice, measure, edit or show toolpaths.
+
+## For agents
+
+One tool, for the sessions' agents:
+
+`tools.j10t__viewer_3d__view__show({ path, machine?, view? })` shows people a part file and answers `{ view, machine, path }`.
+
+- `path` is full, or relative to the working folder. The file need not exist yet.
+- `machine` is the one the agent works on when left out.
+- `view` is the session's first 3D view when left out. If there is none, one is made.
+- Call it once per file. The view follows later changes by itself.
+- The agent doesn't see the part, and isn't told whether the file could be read.
+
+## Develop
+
+```sh
+npm install --ignore-scripts
+npm run format
+npm run check
+npm test
+npm run test:page   # needs Chrome or Chromium
+```
+
+The tests read a made-up bracket in `test/parts`. MIT. `occt-import-js` and OpenCascade are LGPL-2.1, and are installed as they are published.

@@ -1,0 +1,66 @@
+/* The 3D view fills its pane: which file above, the part, and how it stands below. Elanor's tokens only. */
+
+.pane {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-block-size: 0;
+	min-inline-size: 0;
+}
+
+.bar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding: var(--semantic-dimension-space-padding-small);
+}
+
+.file {
+	display: flex;
+	flex: 1 1 12rem;
+	flex-direction: column;
+	min-inline-size: 0;
+	overflow-wrap: anywhere;
+}
+
+.quiet {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	font-variant-numeric: tabular-nums;
+}
+
+.state {
+	flex: 1 1 12rem;
+}
+
+.stage {
+	position: relative;
+	flex: 1;
+	min-block-size: 0;
+}
+
+.canvas {
+	position: absolute;
+	inset: 0;
+	inline-size: 100%;
+	block-size: 100%;
+	cursor: grab;
+	touch-action: none;
+}
+
+.canvas:active {
+	cursor: grabbing;
+}
+
+.note {
+	position: absolute;
+	inset: 0;
+	display: grid;
+	place-content: center;
+	justify-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding: var(--semantic-dimension-space-padding-medium);
+	text-align: center;
+	text-wrap: balance;
+}
