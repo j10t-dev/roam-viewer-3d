@@ -28,6 +28,7 @@ import {
 	SessionHarness,
 	type SessionObjects,
 	Shows,
+	thingHarness,
 	thingTools,
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import { ViewId, ViewKind } from "./contract.ts";
@@ -40,6 +41,8 @@ export default defineFacet((host) => {
 	// The tool reads where the conversation works from the open harness, a registry only a host-lifetime object reads.
 	contribute(host, viewerPlugin.id("agent"), (self) => {
 		const harness = self.registry(SessionHarness);
+		// Only where people added a 3D view: in their session, or in a workspace above it.
+		thingHarness(self, ViewKind, (views) => (views.length > 0 ? {} : { kindTools: "withheld" }));
 		thingTools(self, ViewKind, {
 			description: "3D views: a pane where people turn a part around, from an STL, 3MF or STEP file it follows.",
 			tools: ({ here }) => [

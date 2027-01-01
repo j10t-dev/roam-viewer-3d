@@ -18,7 +18,9 @@ It needs Pi Roam 1.12 or newer, and a browser with WebGL.
 2. Press **Choose file…** and pick a file on any machine you can use there.
 3. Drag to turn the part, scroll or pinch to zoom, and drag with the right button or two fingers to move it.
 
-Or ask the session's agent to show you a file. Each view shows one file. Make a second view to see two parts side by side.
+Each view shows one file. Make a second view to see two parts side by side.
+
+**To let agents show you parts,** add a 3D view to the workspace: press **…** beside its name in the sidebar, then **New…**, then **3D view**. It can stay empty. The agents of every session in that workspace can then show you files, each in a view of its own session. Agents elsewhere are not offered the tool. Adding a view to a single session does the same for that session alone.
 
 ## How it works
 
@@ -42,13 +44,13 @@ OpenCascade's build turns text into code when it starts, which Pi Roam's page fo
 
 ## For agents
 
-One tool, for the sessions' agents:
+One tool, offered where a 3D view was added, in the session or in a workspace above it:
 
 `tools.j10t__viewer_3d__view__show({ path, machine?, view? })` shows people a part file and answers `{ view, machine, path }`.
 
 - `path` is full, or relative to the working folder. The file need not exist yet.
 - `machine` is the one the agent works on when left out.
-- `view` is the session's first 3D view when left out. If there is none, one is made.
+- `view` is the session's own first 3D view when left out. If it has none, one is made. A view in a workspace above is left alone.
 - Call it once per file. The view follows later changes by itself.
 - The agent doesn't see the part, and isn't told whether the file could be read.
 
