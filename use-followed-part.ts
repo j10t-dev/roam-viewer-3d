@@ -10,27 +10,27 @@ import { messages } from "./messages.ts";
 import type { PartFormat } from "./part-format.ts";
 
 /**
- * The part in `file`, followed while `watched`, read through Roam's Files as the person looking, from `workspace`. Made
- * for one file: another one takes another component.
+ * The part in `file`, followed while `watched`, read through Roam's Files as the person looking, from `workspace`, and
+ * when the last check of the file began, 0 before the first one ended. Made for one file: another one takes another component.
  */
 export function useFollowedPart(
 	{ machine, path }: FileOnMachine,
 	format: PartFormat,
 	{ workspace, watched }: { readonly workspace: WorkspaceId; readonly watched: boolean },
-): FollowedPart {
+): FollowedPart & { readonly checkedAt: number } {
 	const hold = useHeld(Files, { workspace, machine }, []);
 	const errorText = useErrorText();
 	const { t } = useMessages(messages);
-	const [followed, setFollowed] = useState(NOT_LOOKED);
-	const latest = useRef(followed);
+	const [followed, setFollowed] = useState({ ...NOT_LOOKED, checkedAt: 0 });
+	const latest = useRef<FollowedPart>(NOT_LOOKED);
 	const files = hold.kind === "ready" ? hold.held.plain : undefined;
 
 	useEffect(() => {
 		if (files === undefined || !watched) return;
 		const following = Effect.runFork(
-			followPart(format, latest.current, (next) => {
+			followPart(format, latest.current, (next, checkedAt) => {
 				latest.current = next;
-				setFollowed(next);
+				setFollowed({ ...next, checkedAt });
 			}).pipe(Effect.provideService(PartFile, fileOn(files, path, errorText))),
 		);
 		return () => {

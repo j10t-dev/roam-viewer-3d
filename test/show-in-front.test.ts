@@ -1,6 +1,9 @@
-// Where the agent's `show` leaves a 3D view on the pages people have open: a real Roam, a scripted agent, and a document
-// that covers the view.
+// Where the agent's `show` leaves a 3D view on the pages people have open, and what it says became of the file there: a
+// real Roam, a scripted agent, and a document that covers the view.
 import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { after, afterEach, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
@@ -68,7 +71,7 @@ describe("where j10t__viewer_3d__view__show leaves the view", () => {
 		const answer = await chat.next();
 
 		await page.settled(chat.view);
-		assert.deepEqual(answer, { inFront: true });
+		assert.deepEqual(answer, { inFront: true, drawn: true });
 		await page.call("Input.insertText", { text: "sentence" });
 		await page.wait(`document.querySelector(${JSON.stringify(MESSAGE_BOX)}).textContent === "Half a sentence"`);
 	});
@@ -77,10 +80,10 @@ describe("where j10t__viewer_3d__view__show leaves the view", () => {
 		const chat = await newChat(roam, ["show"]);
 		await openOn(page, roam, chat, PHONE);
 
-		const { inFront, note } = await chat.next();
+		const { inFront, drawn, note } = await chat.next();
 
-		assert.equal(inFront, false);
-		assert.match(note ?? "", /one tap/);
+		assert.deepEqual([inFront, drawn], [false, false]);
+		assert.match(note ?? "", /one tap.*file isn't read/);
 		assert.equal(
 			await page.evaluate(`document.querySelector(${JSON.stringify(MESSAGE_BOX)}).checkVisibility()`),
 			true,
@@ -101,7 +104,7 @@ describe("where j10t__viewer_3d__view__show leaves the view", () => {
 				await screen.settled(chat.notes);
 			}
 
-			assert.deepEqual(await chat.next(), { inFront: true });
+			assert.deepEqual(await chat.next(), { inFront: true, drawn: true });
 			await page.settled(chat.view);
 			await other.settled(chat.view);
 		} finally {
@@ -122,7 +125,7 @@ describe("where j10t__viewer_3d__view__show leaves the view", () => {
 		await pressTab(page, "Bracket");
 		await page.settled(chat.view);
 
-		assert.deepEqual(await chat.next(), { inFront: true });
+		assert.deepEqual(await chat.next(), { inFront: true, drawn: true });
 		await page.settled(selectorOf(above));
 	});
 
@@ -136,24 +139,98 @@ describe("where j10t__viewer_3d__view__show leaves the view", () => {
 		await page.wait(`document.querySelector('[data-coding-session="${chat.session}"]') === null`);
 		await page.wait(`document.querySelector('[data-coding-session="${elsewhere.session}"]') !== null`);
 
-		const { inFront, note } = await chat.next();
+		const { inFront, drawn, note } = await chat.next();
 
-		assert.equal(inFront, false);
+		assert.deepEqual([inFront, drawn], [false, false]);
 		assert.match(note ?? "", /^No page/);
+	});
+
+	it("GIVEN a part in front WHEN its file is saved again cut short and shown THEN the agent is told the reader's error", async () => {
+		writeFileSync(CHANGING, readFileSync(BRACKET));
+		const chat = await newChat(roam, ["showChanging", "showChanging"]);
+		await openOn(page, roam, chat);
+		assert.deepEqual(await chat.next(), { inFront: true, drawn: true });
+		writeFileSync(CHANGING, readFileSync(BRACKET).subarray(0, 200));
+
+		const { inFront, drawn, error } = await chat.next();
+
+		assert.deepEqual([inFront, drawn], [true, false]);
+		assert.match(error ?? "", /^This version can’t be read: it is not complete\./);
+	});
+
+	it("GIVEN two screens, one that can't read the file WHEN a part is shown THEN the other one drawing it counts", async () => {
+		const chat = await newChat(roam, ["show"]);
+		await openOn(page, roam, chat);
+		const other = await secondScreen(roam);
+		try {
+			await openOn(other, roam, chat);
+			// This screen's download takes a while, and the other's fails, so that the failure is told first.
+			await page.evaluate(downloads("new Promise((done) => setTimeout(done, 1500)).then(() => real(url, init))"));
+			await other.evaluate(downloads('Promise.reject(new Error("no way through"))'));
+
+			assert.deepEqual(await chat.next(), { inFront: true, drawn: true });
+		} finally {
+			await other.close();
+		}
+	});
+
+	it("GIVEN two screens, one that can't read the file and one still reading WHEN the time is up THEN no failure is reported", async () => {
+		const chat = await newChat(roam, ["show"]);
+		await openOn(page, roam, chat);
+		const other = await secondScreen(roam);
+		try {
+			await openOn(other, roam, chat);
+			await page.evaluate(downloads("new Promise(() => {})"));
+			await other.evaluate(downloads('Promise.reject(new Error("no way through"))'));
+
+			const answer = await chat.next();
+
+			assert.deepEqual([answer.inFront, answer.drawn, answer.error], [true, false, undefined]);
+			assert.match(answer.note ?? "", /within 8 seconds/);
+		} finally {
+			await other.close();
+		}
+	});
+
+	it("GIVEN a file that is not there WHEN it is shown THEN the agent is told what the reader says", async () => {
+		const chat = await newChat(roam, ["showMissing"]);
+		await openOn(page, roam, chat);
+
+		const { drawn, error } = await chat.next();
+
+		assert.equal(drawn, false);
+		assert.match(error ?? "", /Trying again\.$/);
+	});
+
+	it("GIVEN a page that doesn't read the file, as in a background tab WHEN a part is shown THEN the agent is told that nobody read it in time", async () => {
+		const chat = await newChat(roam, ["show"]);
+		await openOn(page, roam, chat);
+		await page.evaluate(
+			`Object.defineProperty(document, "visibilityState", { get: () => "hidden", configurable: true }), document.dispatchEvent(new Event("visibilitychange"))`,
+		);
+
+		const answer = await chat.next();
+
+		await page.evaluate(`delete document.visibilityState`);
+		assert.deepEqual([answer.inFront, answer.drawn, answer.error], [true, false, undefined]);
+		assert.match(answer.note ?? "", /within 8 seconds/);
 	});
 
 	it("GIVEN no page on the session WHEN a part is shown THEN the agent is told that nobody sees it", async () => {
 		const chat = await newChat(roam, ["show"]);
 		await page.open("about:blank");
 
-		const { inFront, note } = await chat.next();
+		const { inFront, drawn, note } = await chat.next();
 
-		assert.equal(inFront, false);
+		assert.deepEqual([inFront, drawn], [false, false]);
 		assert.match(note ?? "", /^No page/);
 	});
 });
 
 const BRACKET = fileURLToPath(new URL("parts/bracket.stl", import.meta.url));
+/** A folder for the files a case writes. */
+const SCRATCH = mkdtempSync(join(tmpdir(), "viewer-3d-shown-"));
+const CHANGING = join(SCRATCH, "changing.stl");
 
 /** What the agent does when it is spoken to. */
 const SCRIPTS = {
@@ -164,21 +241,33 @@ for (const name of ["Bracket", "Notes"]) {
 	await tools.pi__things__workspace__open({ thing: things.find((thing) => thing.name === name).thing });
 }
 return "{}";`,
-	show: showing(""),
+	show: showing(BRACKET),
+	showChanging: showing(CHANGING),
+	showMissing: showing(join(SCRATCH, "missing.stl")),
 	/** Shows a part in the view of the place above, though the session has one of its own. */
-	showAbove: showing(`
-	view: (await tools.pi__things__workspace__things({ kind: "j10t__viewer_3d__view" })).find(({ from }) => from === "above").thing,`),
+	showAbove: showing(
+		BRACKET,
+		`
+	view: (await tools.pi__things__workspace__things({ kind: "j10t__viewer_3d__view" })).find(({ from }) => from === "above").thing,`,
+	),
 };
 
-function showing(more: string): string {
+function showing(path: string, more = ""): string {
 	return `
 const [machine] = await tools.pi__things__workspace__things({ kind: "pi__environments__machine" });
-const { inFront, note } = await tools.j10t__viewer_3d__view__show({
-	path: ${JSON.stringify(BRACKET)},
+const { inFront, drawn, error, note } = await tools.j10t__viewer_3d__view__show({
+	path: ${JSON.stringify(path)},
 	machine: machine.thing,${more}
 });
-return JSON.stringify({ inFront, note });`;
+return JSON.stringify({ inFront, drawn, error, note });`;
 }
+
+type Answer = {
+	readonly inFront?: boolean;
+	readonly drawn?: boolean;
+	readonly error?: string;
+	readonly note?: string;
+};
 
 type Chat = {
 	readonly session: SessionId;
@@ -187,7 +276,7 @@ type Chat = {
 	readonly view: string;
 	readonly notes: string;
 	/** The agent takes its next step: what its script answered. */
-	next(): Promise<{ readonly inFront?: boolean; readonly note?: string }>;
+	next(): Promise<Answer>;
 };
 
 /** A session with a 3D view "Bracket" and a document "Notes", and an agent that takes `steps`, one each time. */
@@ -215,6 +304,11 @@ async function newChat(roam: OpenedPage, steps: readonly (keyof typeof SCRIPTS)[
 		notes: selectorOf(notes),
 		next: async () => JSON.parse(await speak(roam, session, done(taken++))),
 	};
+}
+
+/** Makes a page's downloads answer with \`answer\`, which may use the \`real\` fetch and what it was given. */
+function downloads(answer: string): string {
+	return `window.fetch = ((real) => (url, init) => init?.method === undefined ? ${answer} : real(url, init))(window.fetch.bind(window)), true`;
 }
 
 function selectorOf(thing: ThingId): string {

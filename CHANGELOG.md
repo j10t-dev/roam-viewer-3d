@@ -1,3 +1,10 @@
+## [0.5.0]
+
+### Added
+
+- The colours a 3MF or STEP file holds are shown, per body or face. In a file with several bodies, each one without a colour gets a colour of its own.
+- The agent that shows a part is told whether it was drawn, or what the reader said was wrong with the file.
+
 ## [0.4.0]
 
 ### Added

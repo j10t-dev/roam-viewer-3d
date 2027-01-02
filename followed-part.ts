@@ -1,5 +1,6 @@
 // A part that follows its file: what a 3D view shows, worked out anew at each check of the file.
 
+import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -62,16 +63,20 @@ export const NOT_LOOKED: FollowedPart = {
 	read: Option.none(),
 };
 
-/** Checks the file again and again from `start`, telling what to show after each check. Runs until interrupted. */
+/**
+ * Checks the file again and again from `start`, telling what to show after each check and when that check began, which
+ * is no later than anything it saw. Runs until interrupted.
+ */
 export const followPart = Effect.fnUntraced(function* (
 	format: PartFormat,
 	start: FollowedPart,
-	tell: (followed: FollowedPart) => void,
+	tell: (followed: FollowedPart, checkedAt: number) => void,
 ): Effect.fn.Return<never, never, PartFile> {
 	let followed = start;
 	while (true) {
+		const checkedAt = yield* Clock.currentTimeMillis;
 		followed = yield* checkPart(format, followed);
-		tell(followed);
+		tell(followed, checkedAt);
 		yield* Effect.sleep(BETWEEN_CHECKS);
 	}
 });
@@ -120,6 +125,12 @@ const checkReachable = Effect.fnUntraced(function* (
 		Effect.catchTag("PartUnreadable", ({ reason }) => Effect.succeed(ended({ _tag: "Unreadable", reason }))),
 	);
 });
+
+/** Whether the state says what became of the file as the last check found it: not while a newer version waits. */
+export function isRead({ state, seen, read }: FollowedPart): boolean {
+	if (state._tag === "Unavailable") return true;
+	return Option.isSome(seen) && Option.isSome(read) && isSame(read.value.version, seen.value);
+}
 
 function isSeen({ seen }: FollowedPart, version: FileVersion): boolean {
 	return Option.isSome(seen) && isSame(seen.value, version);

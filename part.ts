@@ -15,12 +15,23 @@ import {
 import { strFromU8, unzipSync } from "three/addons/libs/fflate.module.js";
 import { ThreeMFLoader } from "three/addons/loaders/3MFLoader.js";
 import { STLLoader } from "three/addons/loaders/STLLoader.js";
+import {
+	bodyColour,
+	drawTrianglesOnce,
+	type Paint,
+	type Paints,
+	paints3mf,
+	type SolidColours,
+	solidPaint,
+} from "./part-colours.ts";
 import type { PartFormat } from "./part-format.ts";
 import { STEP_READER_PATH } from "./step-reader-path.ts";
 
 /** A part as its file describes it, in millimetres with Z up. `box` is the space it takes up in its own file. */
 export type Part = {
 	readonly model: Object3D;
+	/** The colours of the model's meshes. One that is not in it is drawn in the plain colour. */
+	readonly paints: Paints;
 	readonly box: Box3;
 	readonly width: number;
 	readonly depth: number;
@@ -43,8 +54,8 @@ export const readPart = Effect.fnUntraced(function* (
 	format: PartFormat,
 	bytes: ArrayBuffer,
 ): Effect.fn.Return<Part, PartUnreadable | StepReaderMissing> {
-	const model = yield* readModel(format, bytes);
-	const part = partOf(model);
+	const { model, paints } = yield* readModel(format, bytes);
+	const part = partOf(model, paints);
 	if (part.box.isEmpty()) return yield* new PartUnreadable({ reason: "there is no shape in it" });
 	const longest = Math.max(part.width, part.depth, part.height);
 	// Written this way round so that a side that is no number is refused too.
@@ -52,17 +63,17 @@ export const readPart = Effect.fnUntraced(function* (
 	return part;
 });
 
-/** `model` with the space it takes up. */
-export function partOf(model: Object3D): Part {
+/** `model` in the colours `paints`, with the space it takes up. */
+export function partOf(model: Object3D, paints: Paints = new Map()): Part {
 	const box = new Box3().setFromObject(model, true);
 	const { x, y, z } = box.getSize(new Vector3());
-	return { model, box, width: x, depth: y, height: z };
+	return { model, paints, box, width: x, depth: y, height: z };
 }
 
-function readModel(
-	format: PartFormat,
-	bytes: ArrayBuffer,
-): Effect.Effect<Object3D, PartUnreadable | StepReaderMissing> {
+/** A file's shape, and the colours the file holds for it. */
+type Model = { readonly model: Object3D; readonly paints: Paints };
+
+function readModel(format: PartFormat, bytes: ArrayBuffer): Effect.Effect<Model, PartUnreadable | StepReaderMissing> {
 	switch (format) {
 		case "stl":
 			return readStl(bytes);
@@ -84,7 +95,7 @@ const MILLIMETRES: Readonly<Record<string, number>> = {
 };
 
 /** The loader leaves the numbers as they are in the file, whatever the file counts in. */
-function read3mf(bytes: ArrayBuffer): Object3D {
+function read3mf(bytes: ArrayBuffer): Model {
 	const model = new ThreeMFLoader().parse(bytes);
 	// The same file the loader takes its model from.
 	const files = unzipSync(new Uint8Array(bytes), { filter: ({ name }) => /^3D\/[^/]*\.model$/.test(name) });
@@ -92,12 +103,14 @@ function read3mf(bytes: ArrayBuffer): Object3D {
 	const unit = /<(?:\w+:)?model\b[^>]*\bunit=["'](\w+)["']/.exec(start)?.[1] ?? "millimeter";
 	const scaled = new Group().add(model);
 	scaled.scale.setScalar(MILLIMETRES[unit] ?? 1);
-	return scaled;
+	drawTrianglesOnce(model);
+	return { model: scaled, paints: paints3mf(model) };
 }
 
-const readStl = Effect.fnUntraced(function* (bytes: ArrayBuffer): Effect.fn.Return<Object3D, PartUnreadable> {
+const readStl = Effect.fnUntraced(function* (bytes: ArrayBuffer): Effect.fn.Return<Model, PartUnreadable> {
 	if (!isWholeStl(bytes)) return yield* new PartUnreadable({ reason: "it is not complete" });
-	return yield* Effect.try({ try: () => new Mesh(new STLLoader().parse(bytes)), catch: damaged });
+	const model = yield* Effect.try({ try: () => new Mesh(new STLLoader().parse(bytes)), catch: damaged });
+	return { model, paints: new Map() };
 });
 
 /** A binary STL says how many triangles follow; a text one ends by saying so. The loader checks neither. */
@@ -111,19 +124,19 @@ function isWholeStl(bytes: ArrayBuffer): boolean {
 	return text.decode(bytes.slice(0, 5)) === "solid" && text.decode(bytes.slice(-200)).includes("endsolid");
 }
 
-type StepSolid = { readonly positions: Float32Array; readonly triangles: Uint32Array };
+type StepSolid = SolidColours & { readonly positions: Float32Array; readonly triangles: Uint32Array };
 type StepAnswer =
 	| { readonly solids: readonly StepSolid[] }
 	| { readonly refused: string }
 	| { readonly notLoaded: string };
 
 /** A worker per file: ending it gives back the memory, which for a large STEP file is over a gigabyte. */
-function readStep(bytes: ArrayBuffer): Effect.Effect<Object3D, PartUnreadable | StepReaderMissing> {
-	return Effect.callback<Object3D, PartUnreadable | StepReaderMissing>((resume) => {
+function readStep(bytes: ArrayBuffer): Effect.Effect<Model, PartUnreadable | StepReaderMissing> {
+	return Effect.callback<Model, PartUnreadable | StepReaderMissing>((resume) => {
 		const worker = new Worker(`${STEP_READER_PATH}/worker.js`);
 		worker.onmessage = ({ data }: MessageEvent<StepAnswer>) => {
 			worker.terminate();
-			if ("solids" in data) resume(Effect.succeed(new Group().add(...data.solids.map(solidMesh))));
+			if ("solids" in data) resume(Effect.succeed(stepModel(data.solids)));
 			else if ("refused" in data) resume(Effect.fail(new PartUnreadable({ reason: data.refused })));
 			else resume(Effect.fail(new StepReaderMissing({ reason: data.notLoaded })));
 		};
@@ -136,11 +149,19 @@ function readStep(bytes: ArrayBuffer): Effect.Effect<Object3D, PartUnreadable | 
 	});
 }
 
-function solidMesh({ positions, triangles }: StepSolid): Mesh {
-	const geometry = new BufferGeometry();
-	geometry.setAttribute("position", new Float32BufferAttribute(positions, 3));
-	geometry.setIndex(new Uint32BufferAttribute(triangles, 1));
-	return new Mesh(geometry);
+function stepModel(solids: readonly StepSolid[]): Model {
+	const model = new Group();
+	const paints = new Map<Mesh, Paint>();
+	for (const [place, solid] of solids.entries()) {
+		const geometry = new BufferGeometry();
+		geometry.setAttribute("position", new Float32BufferAttribute(solid.positions, 3));
+		geometry.setIndex(new Uint32BufferAttribute(solid.triangles, 1));
+		const mesh = new Mesh(geometry);
+		model.add(mesh);
+		const paint = solidPaint(geometry, solid, bodyColour(place, solids.length));
+		if (paint !== undefined) paints.set(mesh, paint);
+	}
+	return { model, paints };
 }
 
 /** What three.js throws names its own insides, so people are told what it comes down to. */

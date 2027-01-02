@@ -62,26 +62,34 @@ export const ViewKind = ViewKindV1.evolve((edit) =>
 export type ViewId = IdOf<typeof ViewKind>;
 export const ViewId = str<ViewId>();
 
-/** An agent's wish to every page that shows its session: bring `view` to the front. */
-export const Ask = obj({ ask: int(), view: ViewId });
+/** An agent's wish to every page that shows its session: bring `view` to the front, and say what became of `file`. */
+export const Ask = obj({ ask: int(), view: ViewId, file: FileOnMachine });
 export type Ask = Static<typeof Ask>;
 
 /** Whether the view of `ask` is in front on one page. */
 export const PageAnswer = obj({ ask: int(), inFront: bool() });
 export type PageAnswer = Static<typeof PageAnswer>;
 
+/** What one page made of a file: it drew the part, or `error` says why not, in the words its pane shows. */
+export const Drawing = obj({ drawn: bool(), error: opt(str({ max: 1000 })) });
+export type Drawing = Static<typeof Drawing>;
+
+/** The `Drawing` of the file of `ask` on one page that has its view in front. */
+export const PageDrawing = obj({ ask: int(), drawing: Drawing });
+export type PageDrawing = Static<typeof PageDrawing>;
+
 /** Held by each page that shows the session, on the session's worker. */
 export const ChatPage = viewerPlugin.remote(
 	"chat-page",
 	{
-		version: 1,
+		version: 2,
 		params: { session: SessionId },
 		hostAddress: ({ session }) => Session({ session }),
 		admission: obj({}),
 		state: { asks: arr(Ask) },
-		methods: { answer: method(PageAnswer) },
+		methods: { answer: method(PageAnswer), drew: method(PageDrawing) },
 		// The agent thing's own tick: everyone who sees the session.
-		ticks: { read: { gives: ["asks", "answer"] } },
+		ticks: { read: { gives: ["asks", "answer", "drew"] } },
 	},
 	// A page that went on to another session is gone at once: it can't answer.
 	{ linger: false },

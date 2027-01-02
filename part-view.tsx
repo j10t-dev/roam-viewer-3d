@@ -14,9 +14,10 @@ import { useMachines } from "@earendil-works/pi-roam/v1/web/environments";
 import { usePaneShown } from "@earendil-works/pi-roam/v1/web/layout";
 import * as Option from "effect/Option";
 import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
-import { InFront } from "./bring-forward.tsx";
+import { InFront, LastDrawing } from "./bring-forward.tsx";
 import type { FileOnMachine, ViewId, ViewKind } from "./contract.ts";
 import { FileChooser } from "./file-chooser.tsx";
+import { isRead } from "./followed-part.ts";
 import { messages } from "./messages.ts";
 import { NotesPanel } from "./notes-panel.tsx";
 import { OldVersion } from "./old-version.tsx";
@@ -108,6 +109,19 @@ function FollowedFile({
 	const followed = useFollowedPart(file, format, { workspace, watched: paneShown && pageVisible });
 	const state = useStateText(followed);
 	const part = Option.getOrUndefined(followed.part);
+	const [canDraw, setCanDraw] = useState<boolean>();
+	// Told to an agent that asked: whether the file as last checked is drawn here, or why not.
+	const failed = followed.state._tag !== "Following";
+	const drawn = !isRead(followed) ? undefined : failed ? false : canDraw;
+	const error = drawn !== false ? undefined : failed ? state : t("noWebgl");
+	const [, setLastDrawing] = usePageSlot(LastDrawing, view);
+	const { checkedAt } = followed;
+	const { machine: on, path } = file;
+	useEffect(() => {
+		if (drawn === undefined) return;
+		const why = error === undefined ? {} : { error };
+		setLastDrawing({ file: { machine: on, path }, checkedAt, drawn, ...why });
+	}, [checkedAt, drawn, error, on, path, setLastDrawing]);
 	const oldFormat = old === undefined ? undefined : partFormat(old.path);
 	const [laidOver, setLaidOver] = useState<Part>();
 	const viewport = useRef<Viewport>(undefined);
@@ -134,6 +148,7 @@ function FollowedFile({
 					<PartCanvas
 						name={lastName(file.path)}
 						notes={partNotes?.notes ?? NO_NOTES}
+						onCanDraw={setCanDraw}
 						onTap={(tap) => partNotes?.tap(tap, part.saved)}
 						old={laidOver}
 						part={part}
@@ -193,7 +208,10 @@ function FollowedFile({
 
 const NO_NOTES: readonly PartNote[] = [];
 
-/** Draws `part` with its `notes`, and what changed since `old` if that is given, giving its caller the `viewport` while it is there. */
+/**
+ * Draws `part` with its `notes`, and what changed since `old` if that is given, giving its caller the `viewport` while it
+ * is there, and telling `onCanDraw` whether this browser can.
+ */
 function PartCanvas({
 	name,
 	part,
@@ -201,6 +219,7 @@ function PartCanvas({
 	notes,
 	writing,
 	onTap,
+	onCanDraw,
 	viewport,
 }: {
 	readonly name: string;
@@ -209,6 +228,7 @@ function PartCanvas({
 	readonly notes: readonly PartNote[];
 	readonly writing: number | undefined;
 	readonly onTap: (tap: Tap) => void;
+	readonly onCanDraw: (canDraw: boolean) => void;
 	readonly viewport: { current: Viewport | undefined };
 }): ReactNode {
 	const { t } = useMessages(messages);
@@ -222,13 +242,15 @@ function PartCanvas({
 		} catch {
 			// three.js throws only where the browser gives it no WebGL.
 			setDrawable(false);
+			onCanDraw(false);
 			return;
 		}
+		onCanDraw(true);
 		return () => {
 			viewport.current?.dispose();
 			viewport.current = undefined;
 		};
-	}, [viewport]);
+	}, [onCanDraw, viewport]);
 	useEffect(() => viewport.current?.show(part, old), [part, old, viewport]);
 	useEffect(() => viewport.current?.markNotes(notes, writing), [notes, writing, viewport]);
 	return drawable ? (

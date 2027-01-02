@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
-import { checkPart, type FollowedPart, NOT_LOOKED } from "../followed-part.ts";
+import { checkPart, type FollowedPart, followPart, isRead, NOT_LOOKED } from "../followed-part.ts";
 import { cuboidStl, MemoryFile } from "./followed-part.fixtures.ts";
 
 const OLD = cuboidStl(30, 20, 10);
@@ -96,6 +97,26 @@ describe("checkPart", () => {
 		});
 	});
 
+	describe("whether the state is about the file as it is", () => {
+		it("GIVEN a file saved again WHEN only one check has found it THEN the state is not about it until the next one read it", async () => {
+			const file = new MemoryFile(OLD, 1000);
+			const opened = await check(file);
+			file.save(NEW, 2000);
+
+			const first = await check(file, opened);
+			const second = await check(file, first);
+
+			assert.deepEqual([NOT_LOOKED, opened, first, second].map(isRead), [false, true, false, true]);
+		});
+
+		it("GIVEN a file that can't be reached WHEN it is checked THEN the state says what became of it", async () => {
+			const file = new MemoryFile(OLD, 1000);
+			file.away = "desk is off";
+
+			assert.equal(isRead(await check(file)), true);
+		});
+	});
+
 	describe("a machine that can't be reached", () => {
 		it("GIVEN a part showing WHEN the machine goes away and comes back THEN the part stays and is not read again", async () => {
 			const file = new MemoryFile(OLD, 1000);
@@ -127,5 +148,31 @@ describe("checkPart", () => {
 			assert.deepEqual(shown(away), { state: { _tag: "Unavailable", reason: "desk is off" }, part: null });
 			assert.deepEqual(shown(back), { state: { _tag: "Following", saved: 1000 }, part: [30, 20, 10] });
 		});
+	});
+});
+
+describe("followPart", () => {
+	const nextMillisecond = (): void => {
+		const now = Date.now();
+		while (Date.now() === now);
+	};
+
+	it("GIVEN an agent that asks while a check is under way WHEN that check ends THEN it is dated before the ask", async () => {
+		const file = new MemoryFile(OLD, 1000);
+		let askedAt = 0;
+		file.duringRead = () => {
+			nextMillisecond();
+			askedAt = Date.now();
+			nextMillisecond();
+		};
+		const told = Promise.withResolvers<number>();
+
+		const following = Effect.runFork(
+			followPart("stl", NOT_LOOKED, (_, checkedAt) => told.resolve(checkedAt)).pipe(Effect.provide(file.layer)),
+		);
+		const checkedAt = await told.promise;
+		await Effect.runPromise(Fiber.interrupt(following));
+
+		assert.ok(checkedAt < askedAt, `dated ${checkedAt}, asked ${askedAt}`);
 	});
 });

@@ -1,5 +1,5 @@
-// The view for the session's agents: one tool that shows people a part file, and says whether they see it. It reads and
-// writes no file itself.
+// The view for the session's agents: one tool that shows people a part file, and says whether they see it and whether it
+// could be drawn. It reads and writes no file itself: the pages do.
 
 import {
 	agentTool,
@@ -34,7 +34,7 @@ import {
 	thingHarness,
 	thingTools,
 } from "@earendil-works/pi-roam/v1/worker/harness";
-import { ChatPages, type OnPages, serveChatPages } from "./chat-pages.ts";
+import { ChatPages, DRAW_WAIT_MS, type OnPages, serveChatPages } from "./chat-pages.ts";
 import { ViewId, ViewKind } from "./contract.ts";
 import { partFormat } from "./part-format.ts";
 import { viewerPlugin } from "./plugin.ts";
@@ -89,9 +89,11 @@ function showTool(here: SessionObjects["here"], locationOf: LocationOf) {
 			"`old`, a file on the same machine: a switch under the part then shows what was added and what was taken away. " +
 			"It starts off, so tell people to turn it on. Both must be exported from the same origin and the same way round: " +
 			"nothing is lined up. Keep a copy of the file before you write over it, and call this again with that copy; a call " +
-			"without `old` takes the switch away. Answers `{ view, machine, " +
-			"path, old?, inFront, note? }`: `inFront` is whether the view is in front on a page that has this session open, and `note` " +
-			"says what to tell people when it isn't. They see the part, you don't: nothing here says whether the file could be read.",
+			"without `old` takes the switch away. Answers `{ view, machine, path, old?, inFront, drawn, error?, note? }`: " +
+			"`inFront` is whether the view is in front on a page that has this session open, and `drawn` whether such a page " +
+			`read the file and drew the part, waiting up to ${DRAW_WAIT_MS / 1000} seconds. When it didn't, \`error\` has the ` +
+			"reader's words, or `note` says why nobody could say and what to tell people. The old version isn't read until " +
+			"its switch is on. People see the part, you don't: `drawn` says nothing of how it looks.",
 		parameters: obj({ path: PathText, old: opt(PathText), machine: opt(MachineId), view: opt(ViewId) }),
 		structuredOutputSchema: obj({
 			view: ViewId,
@@ -99,6 +101,8 @@ function showTool(here: SessionObjects["here"], locationOf: LocationOf) {
 			path: FilePath,
 			old: opt(FilePath),
 			inFront: bool(),
+			drawn: bool(),
+			error: opt(str()),
 			note: opt(str()),
 		}),
 		replay: "safe",
@@ -117,7 +121,8 @@ function showTool(here: SessionObjects["here"], locationOf: LocationOf) {
 					const chosen = view ?? (await sessionView(here, ctx));
 					await (await getThingWith(ViewKind, chosen, "write", ctx)).show({ ...shown, ...oldFile }, ctx);
 					await (await ctx.get(Shows, {})).show({ thing: chosen }, ctx);
-					const pages = await (await ctx.get(ChatPages, {})).bringForward({ view: chosen }, ctx);
+					const chatPages = await ctx.get(ChatPages, {});
+					const pages = await chatPages.bringForward({ view: chosen, file: shown }, ctx);
 					return { view: chosen, ...shown, ...(before === undefined ? {} : { old: before }), ...seen(pages) };
 				}, context),
 			);
@@ -135,13 +140,24 @@ function partPath(path: string, folder: string | undefined): Static<typeof FileP
 	return full;
 }
 
-/** Whether the view is in front on any page, and what to tell people when it isn't. */
-function seen({ inFront, behind, silent }: OnPages): { inFront: boolean; note?: string } {
-	if (inFront > 0) return { inFront: true };
-	if (behind > 0) return { inFront: false, note: ONE_TAP_AWAY };
-	return { inFront: false, note: silent > 0 ? NOT_BROUGHT : NO_PAGE };
+type Seen = { inFront: boolean; drawn: boolean; error?: string; note?: string };
+
+/** Whether the view is in front on any page and the part drawn there, and what to tell people when nobody can say. */
+function seen({ inFront, behind, silent, drawing }: OnPages): Seen {
+	if (inFront > 0) {
+		return drawing === undefined
+			? { inFront: true, drawn: false, note: NOT_READ_YET }
+			: { inFront: true, ...drawing };
+	}
+	const why = behind > 0 ? ONE_TAP_AWAY : silent > 0 ? NOT_BROUGHT : NO_PAGE;
+	return { inFront: false, drawn: false, note: `${why} ${UNREAD}` };
 }
 
+const NOT_READ_YET =
+	`The view is in front, but the file was not read yet within ${DRAW_WAIT_MS / 1000} seconds: a large file takes ` +
+	"longer, and a page in a background browser tab, or whose machine can't be reached, doesn't read it. " +
+	"Don't take the part as drawn.";
+const UNREAD = "The file isn't read until the view shows, so nothing says whether it can be.";
 const ONE_TAP_AWAY =
 	"This session is open on a narrow screen, such as a phone, where what they were looking at stays. " +
 	"Tell them the part is one tap away: the 3D view's tab at the top.";

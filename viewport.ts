@@ -24,8 +24,9 @@ import {
 	WebGLRenderer,
 } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { changesOf, type Piece, unchangedMaterial } from "./changes.ts";
+import { changesOf, unchangedMaterial } from "./changes.ts";
 import type { Part } from "./part.ts";
+import { meshesOf, type Paint, PLASTIC } from "./part-colours.ts";
 import { DOT, freeDot, numberedDot } from "./part-marks.ts";
 import { NOTES_PER_PICTURE, type PartNote, type Point, type Spot } from "./part-notes.ts";
 import { followTaps } from "./part-taps.ts";
@@ -52,7 +53,6 @@ export type Viewport = {
 
 /** Above this many triangles in a part, the outline of its edges is left out: finding them would hold up the page. */
 const LARGEST_OUTLINED = 150_000;
-const PLASTIC = 0xe8863a;
 const OUTLINE = 0x1f1206;
 /** Seen on a light and on a dark page. */
 const GRID = 0x80868f;
@@ -298,17 +298,16 @@ function pointOf({ x, y, z }: Vector3): Point {
 /** `part` standing in the middle of the grid, its edges outlined, with what changed since `old`, and the part alone in it. */
 function drawingOf(part: Part, old: Part | undefined): { readonly drawing: Object3D; readonly standing: Group } {
 	const { box, width, depth } = part;
-	const plastic =
-		old === undefined
-			? new MeshStandardMaterial({ color: PLASTIC, roughness: 0.62, flatShading: true })
-			: unchangedMaterial();
+	// What changed has colours of its own, which the part's give way to.
+	const unchanged = old === undefined ? undefined : unchangedMaterial();
 	const outline = new LineBasicMaterial({ color: OUTLINE, transparent: true, opacity: 0.55 });
 	const pieces = piecesOf(part);
 	const outlined = pieces.reduce((sum, { geometry }) => sum + trianglesIn(geometry), 0) <= LARGEST_OUTLINED;
 	// Drawn through meshes of its own, so that the part itself stays as it was read.
 	const standing = new Group().add(
-		...pieces.map(({ geometry, matrixWorld }) => {
-			const piece = new Mesh(geometry, plastic);
+		...pieces.map((mesh) => {
+			const { geometry, matrixWorld } = mesh;
+			const piece = new Mesh(geometry, unchanged ?? plasticOf(part.paints.get(mesh)));
 			piece.applyMatrix4(matrixWorld);
 			if (outlined) piece.add(new LineSegments(new EdgesGeometry(geometry, 28), outline));
 			return piece;
@@ -331,13 +330,15 @@ function drawingOf(part: Part, old: Part | undefined): { readonly drawing: Objec
 	return { drawing, standing };
 }
 
-function piecesOf({ model }: Part): Piece[] {
-	const pieces: Piece[] = [];
+/** A part's meshes, each with where it is in the part's file. */
+function piecesOf({ model }: Part): Mesh[] {
 	model.updateWorldMatrix(false, true);
-	model.traverse((node) => {
-		if (node instanceof Mesh) pieces.push(node);
-	});
-	return pieces;
+	return meshesOf(model);
+}
+
+function plasticOf(paint: Paint | undefined): Material {
+	const colour = paint === "corners" ? { vertexColors: true } : { color: paint ?? PLASTIC };
+	return new MeshStandardMaterial({ ...colour, roughness: 0.62, flatShading: true });
 }
 
 function trianglesIn({ index, attributes }: BufferGeometry): number {
