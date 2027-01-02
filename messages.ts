@@ -32,6 +32,7 @@ export const messages = viewerPlugin.messages({
 		opening: "Opening…",
 		following: (saved: number) => `Following · saved ${formatTime(saved, SAVED)}`,
 		updated: "Updated just now",
+		readingNewer: "Reading a newer version…",
 		tooLarge: (bytes: number, largest: number) =>
 			`This file is ${formatNumber(bytes / 1e6, WHOLE)} MB. A 3D view opens files of up to ${formatNumber(largest / 1e6, WHOLE)} MB.`,
 		unreadable: (reason: string) => sentence(`This version can’t be read: ${reason}`),

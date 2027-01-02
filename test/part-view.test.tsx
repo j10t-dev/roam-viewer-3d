@@ -26,7 +26,7 @@ describe("the 3D view", () => {
 		return page;
 	};
 
-	it("GIVEN a part showing WHEN its file is saved again THEN the new size shows, and that it was just updated", async () => {
+	it("GIVEN a part showing WHEN its file is saved again THEN the pane says that it reads a newer version, shows the new size, and that it was just updated", async () => {
 		const folder = await partsFolder();
 		await saveCuboid(`${folder}/block.stl`, 10, 1);
 		const page = await open(`${folder}/block.stl`);
@@ -35,6 +35,8 @@ describe("the 3D view", () => {
 
 		await saveCuboid(`${folder}/block.stl`, 15, 2);
 
+		await page.screen.findByText("Reading a newer version… Showing the last version.", {}, LONG);
+		page.screen.getByText("30 × 20 × 10 mm");
 		await page.screen.findByText("30 × 20 × 15 mm", {}, LONG);
 		await page.screen.findByText("Updated just now");
 		await page.screen.findByText(/^Following · saved .*30.*12:02/, {}, LONG);

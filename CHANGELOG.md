@@ -1,3 +1,10 @@
+## [0.6.1]
+
+### Fixed
+
+- Notes tell the agent when the version they were made on was saved. They wait while the agent works, so it may have saved the file again before it reads them.
+- While a newer version of a large file is being read, the pane says so instead of "Following".
+
 ## [0.6.0]
 
 ### Added

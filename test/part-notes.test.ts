@@ -18,7 +18,8 @@ const spotAt = (x: number, y: number, z: number, facing = point(0, 0, 1)): Spot 
 	facing,
 	seenFrom: { eye: point(0, -100, 50), target: point(0, 0, 0), aspect: 1 },
 });
-const note = (text: string, spot: Spot = spotAt(1, 2, 3), saved = 1000): PartNote => ({ spot, saved, text });
+const SAVED = Date.UTC(2027, 0, 1, 12, 1, 7, 400);
+const note = (text: string, spot: Spot = spotAt(1, 2, 3), saved = SAVED): PartNote => ({ spot, saved, text });
 
 describe("facingWords", () => {
 	const cases: [[number, number, number], string][] = [
@@ -104,7 +105,7 @@ describe("notesMessage", () => {
 	const part = {
 		path: "/parts/bracket.3mf",
 		machine: "laptop",
-		saved: 1000,
+		saved: SAVED,
 		box: new Box3(new Vector3(0, 0, 0), new Vector3(30, 20, 10.44)),
 	};
 
@@ -122,7 +123,7 @@ Spot 1: X 14, Y 0, Z 7.6 mm. The surface faces front (0, -1, 0).
 2. Round this edge.
 Spot 2: X 1, Y 2, Z 3 mm. The surface faces up (0, 0, 1).
 
-On \`/parts/bracket.3mf\` (laptop). The picture shows each spot as a numbered dot. Spots are in the file's own millimetres: Z up, front towards -Y. The part spans X 0 to 30, Y 0 to 20, Z 0 to 10.4.`,
+On \`/parts/bracket.3mf\` (laptop) as saved at 2027-01-01 12:01:07 UTC. If it was saved again since, check where the spots are now. The picture shows each spot as a numbered dot. Spots are in the file's own millimetres: Z up, front towards -Y. The part spans X 0 to 30, Y 0 to 20, Z 0 to 10.4.`,
 		);
 	});
 

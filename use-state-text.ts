@@ -1,7 +1,7 @@
 import { useMessages } from "@earendil-works/pi-roam/v1/web";
 import * as Option from "effect/Option";
 import { useEffect, useRef, useState } from "react";
-import { type FollowedPart, LARGEST_FILE } from "./followed-part.ts";
+import { type FollowedPart, isRead, LARGEST_FILE } from "./followed-part.ts";
 import { messages } from "./messages.ts";
 import type { Part } from "./part.ts";
 
@@ -9,10 +9,12 @@ import type { Part } from "./part.ts";
 const UPDATED_FOR = 4000;
 
 /** How the file stands, in words. */
-export function useStateText({ state, part }: FollowedPart): string {
+export function useStateText(followed: FollowedPart): string {
+	const { state, part } = followed;
 	const { t } = useMessages(messages);
 	const updated = useJustUpdated(Option.getOrUndefined(part));
 	const lastVersion = Option.isSome(part) ? ` ${t("lastVersion")}` : "";
+	if (state._tag !== "Opening" && !isRead(followed)) return t("readingNewer") + lastVersion;
 	switch (state._tag) {
 		case "Opening":
 			return t("opening");

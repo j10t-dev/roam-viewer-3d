@@ -66,7 +66,10 @@ export type NotedPart = {
 	readonly laidOver?: string | undefined;
 };
 
-/** What the agent reads: each note with its spot, then which file it is and how its axes run. */
+/**
+ * What the agent reads: each note with its spot, then which version of which file it is and how its axes run. A message
+ * waits while the agent works, and it may save the file meanwhile.
+ */
 export function notesMessage(notes: readonly PartNote[], { path, machine, saved, box, laidOver }: NotedPart): string {
 	const spots = notes.map(({ spot: { at, facing }, saved: noted, text }, index) => {
 		const number = index + 1;
@@ -84,8 +87,13 @@ export function notesMessage(notes: readonly PartNote[], { path, machine, saved,
 			: ` In the picture, green was added since \`${laidOver}\`, and see-through coral was taken away: it is not in this file.`;
 	return [
 		...spots,
-		`On \`${path}\` (${machine}). The picture shows each spot as a numbered dot. Spots are in the file's own millimetres: Z up, front towards -Y. The part spans ${spans.join(", ")}.${colours}`,
+		`On \`${path}\` (${machine}) as saved at ${inUtc(saved)}. If it was saved again since, check where the spots are now. The picture shows each spot as a numbered dot. Spots are in the file's own millimetres: Z up, front towards -Y. The part spans ${spans.join(", ")}.${colours}`,
 	].join("\n\n");
+}
+
+/** `time` to the second, such as "2027-01-01 12:01:07 UTC". */
+function inUtc(time: number): string {
+	return `${new Date(time).toISOString().slice(0, 19).replace("T", " ")} UTC`;
 }
 
 /** Which way a surface faces, in words: each side that makes up a good part of the direction, the strongest first. */
