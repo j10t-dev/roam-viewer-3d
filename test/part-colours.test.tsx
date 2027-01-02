@@ -3,13 +3,13 @@
 // only a blue top face and one has no colour.
 import assert from "node:assert/strict";
 import { beforeEach, describe, it } from "node:test";
-import { componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import * as Effect from "effect/Effect";
 import { strFromU8, strToU8, unzipSync, zipSync } from "three/addons/libs/fflate.module.js";
 import { type Part, readPart } from "../part.ts";
-import { meshesOf } from "../part-colours.ts";
+import { meshesOf } from "../part-bodies.ts";
 import type { PartFormat } from "../part-format.ts";
 import { openViewport } from "../viewport.ts";
+import { partPage } from "./part-page.ts";
 import { partBytes } from "./parts.node.ts";
 
 /** How many pixels are plainly red, orange as an uncoloured part is, or blue, and the usual hue in each half. */
@@ -27,7 +27,7 @@ const A_FEW_ON_EDGES = 20;
 describe("the colours of a part", () => {
 	let canvas: HTMLCanvasElement;
 	beforeEach(async () => {
-		await componentPage();
+		await partPage();
 		canvas = document.createElement("canvas");
 		canvas.style.cssText = "position: fixed; inset: 0; width: 600px; height: 500px";
 		document.body.append(canvas);

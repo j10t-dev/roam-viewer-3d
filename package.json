@@ -1,6 +1,6 @@
 {
 	"name": "j10t-viewer-3d",
-	"version": "0.5.0",
+	"version": "0.6.0",
 	"description": "Shows an STL, 3MF or STEP file from a machine as a part you can turn, and follows it as it changes.",
 	"keywords": [
 		"pi-roam-plugin"
@@ -25,6 +25,7 @@
 	"repository": "github:j10t-dev/roam-viewer-3d",
 	"dependencies": {
 		"effect": "4.2.3",
+		"j10t-page-drawing": "file:vendor/j10t-page-drawing-0.12.0.tgz",
 		"occt-import-js": "0.0.23",
 		"three": "0.188.0"
 	},

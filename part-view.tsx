@@ -16,6 +16,7 @@ import * as Option from "effect/Option";
 import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
 import { InFront, LastDrawing } from "./bring-forward.tsx";
 import type { FileOnMachine, ViewId, ViewKind } from "./contract.ts";
+import { tellWhatIsDrawn } from "./drawn-parts.ts";
 import { FileChooser } from "./file-chooser.tsx";
 import { isRead } from "./followed-part.ts";
 import { messages } from "./messages.ts";
@@ -246,11 +247,13 @@ function PartCanvas({
 			return;
 		}
 		onCanDraw(true);
+		const stopTelling = tellWhatIsDrawn(canvas.current, { file: name, seen: () => viewport.current?.seen() });
 		return () => {
+			stopTelling();
 			viewport.current?.dispose();
 			viewport.current = undefined;
 		};
-	}, [onCanDraw, viewport]);
+	}, [name, onCanDraw, viewport]);
 	useEffect(() => viewport.current?.show(part, old), [part, old, viewport]);
 	useEffect(() => viewport.current?.markNotes(notes, writing), [notes, writing, viewport]);
 	return drawable ? (

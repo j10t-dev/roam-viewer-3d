@@ -114,7 +114,7 @@ export function pictureNames(path: string, notes: number): string[] {
 }
 
 /** `value` to a tenth, the most a tap is worth, and never "-0". */
-function tenths(value: number): string {
+export function tenths(value: number): string {
 	return String(Math.round(value * 10) / 10 + 0);
 }
 

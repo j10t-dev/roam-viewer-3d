@@ -1,14 +1,14 @@
 // Where the cursor goes back to once Roam has moved it along with a tab. In a page, for its focus and shadow roots.
 import assert from "node:assert/strict";
 import { beforeEach, describe, it } from "node:test";
-import { componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { cursorNow, putCursorBack } from "../cursor.ts";
+import { partPage } from "./part-page.ts";
 
 describe("putCursorBack", () => {
 	let pane: HTMLElement;
 	let message: HTMLTextAreaElement;
 	beforeEach(async () => {
-		await componentPage();
+		await partPage();
 		document.body.innerHTML = `<textarea id="message"></textarea><input id="search">
 			<div id="editor"></div><div id="pane" tabindex="-1"><div data-viewer-3d></div></div>`;
 		pane = document.querySelector<HTMLElement>("#pane")!;

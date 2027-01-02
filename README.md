@@ -24,6 +24,8 @@ Each view shows one file. Make a second view to see two parts side by side.
 
 **To tell the agent what to change,** tap or click the part. A numbered dot marks the spot, and a box opens for your note. Enter keeps the note and sends nothing; Shift+Enter makes a new line. Tap other spots to add more, up to 16, then press **Send** to send them all. **Take back** removes a note. To change one you kept, press it in the list or tap its dot. Notes wait in your browser until you send them, also when you reload the page.
 
+**To draw over it,** use the pen of [Draw on the page](https://github.com/j10t-dev/roam-page-drawing), if it is installed. The agent is then told which part lies under each mark and where on it: the name of the file, or of the body in a file with several, such as `"Hopper" (body 3 of 7 in "plate.3mf")`. A body without a name goes by its place in the file.
+
 **To see what changed,** ask the agent to show the part with its old version. A switch then appears under the part: **Show what changed since** the old file. Turn it on, and what was added is green, what was taken away is see-through coral, and the rest is grey, whatever colours the part had. Turn it off for the plain part.
 
 **To let agents show you parts,** add a 3D view to the workspace: press **…** beside its name in the sidebar, then **New…**, then **3D view**. It can stay empty. The agents of every session in that workspace can then show you files, each in a view of its own session. Agents elsewhere are not offered the tool. When an agent shows a part, the view comes to the front on every screen that has the session open. On a narrow screen, such as a phone, what you were looking at stays, and the view is one tap away in the tabs at the top. Adding a view to a single session does the same for that session alone.
@@ -35,6 +37,8 @@ Each view shows one file. Make a second view to see two parts side by side.
 - **Access:** the view stores only which file it shows. Whoever looks at it reads the file through Pi Roam's own Files, with their own access. Nothing is ever written to the file.
 - **Notes:** they arrive in the chat as your own message. Each has its spot in the file's own millimetres and which way the surface faces there. The message also names the file and the space the part takes up. Pictures go with it as attachments, each note seen from where you wrote it.
 - **What changed:** both versions keep the place they have in their files, and nothing is lined up for you. The colours are worked out while drawing, for what you can see from where you look: turn the part to see its other sides.
+- **What lies under a drawing:** the view remembers the part and the angle when the pen is pressed. Once the drawing is sent, 32 × 32 spots spread over each mark are looked up in the part, so that what hides behind something isn't named. An arrow that ends just beside a body still names it. Where an old version is laid over the part, what was taken away is told as that.
+- **Names of bodies** are the ones in the file. A plate saved by PrusaSlicer, OrcaSlicer or Bambu Studio has them in the slicer's own list, which is read too: several pieces of one thing all go by its name.
 - **Reading:** [three.js](https://threejs.org) reads STL and 3MF and draws the part. [OpenCascade](https://github.com/kovacsv/occt-import-js) reads STEP. Everything happens in the browser.
 - **Parts stand as in a slicer:** millimetres, Z up, on a 10 mm grid.
 - **Telling the agent:** after a view is in front, a page with it says whether it drew the part, once it has looked at the file again. The agent waits up to eight seconds for that.
@@ -54,6 +58,8 @@ OpenCascade's build turns text into code when it starts, which Pi Roam's page fo
 - Notes can be left only in a session, by a person who may send messages there. The pictures are stored on the machine the file is on, like other attachments, so that machine has to be reachable to send.
 - A change too small to see isn't coloured: about 0.1 mm on a part 200 mm long, until you zoom in.
 - What changed is right only for parts with closed surfaces, which a part to print has. A round surface saved with another fineness can show thin streaks of both colours where nothing changed.
+- A body covered by less than a thirtieth of a mark may not be named. In a drawing sent after a reload of the page, none is.
+- Without Draw on the page installed, the page reports once that nobody listens (`registry_undeclared`). Nothing else changes.
 - It doesn't slice, measure, edit or show toolpaths.
 
 ## For agents
@@ -81,5 +87,7 @@ npm run check
 npm test
 npm run test:page   # needs Chrome or Chromium
 ```
+
+`vendor/` holds [Draw on the page](https://github.com/j10t-dev/roam-page-drawing) as `npm pack` made it, for its contract and for the tests: npm no longer fetches packages from git. For a newer one, pack it there, put the file here and run `npm install --ignore-scripts ./vendor/<file>`. Only a change of its `contract.web.ts` asks for that.
 
 The tests read a made-up bracket in `test/parts`. MIT. `occt-import-js` and OpenCascade are LGPL-2.1, and are installed as they are published.

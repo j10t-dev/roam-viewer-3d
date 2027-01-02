@@ -1,3 +1,10 @@
+## [0.6.0]
+
+### Added
+
+- Draw on the page over a 3D view with `j10t.page-drawing` 0.12.0, and the agent is told which part lies under each mark, by its name, and where on it.
+- The names of bodies are read from 3MF and STEP files, and from the plate a slicer saved.
+
 ## [0.5.0]
 
 ### Added

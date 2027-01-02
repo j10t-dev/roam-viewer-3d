@@ -13,6 +13,7 @@ import {
 	LineSegments,
 	Material,
 	Matrix3,
+	Matrix4,
 	Mesh,
 	MeshStandardMaterial,
 	type Object3D,
@@ -26,10 +27,12 @@ import {
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { changesOf, unchangedMaterial } from "./changes.ts";
 import type { Part } from "./part.ts";
-import { meshesOf, type Paint, PLASTIC } from "./part-colours.ts";
+import { meshesOf } from "./part-bodies.ts";
+import { type Paint, PLASTIC } from "./part-colours.ts";
 import { DOT, freeDot, numberedDot } from "./part-marks.ts";
 import { NOTES_PER_PICTURE, type PartNote, type Point, type Spot } from "./part-notes.ts";
 import { followTaps } from "./part-taps.ts";
+import type { PartSeen } from "./seen-part.ts";
 
 /** What was tapped: the dot of a note, by its place among those marked, or a free spot on the part. */
 export type Tap = { readonly note: number } | { readonly spot: Spot };
@@ -47,6 +50,8 @@ export type Viewport = {
 	markNotes(notes: readonly PartNote[], writing: number | undefined): void;
 	/** JPEG pictures of `notes`, `NOTES_PER_PICTURE` on each, every one as its writer saw it. */
 	picturesOf(notes: readonly PartNote[]): Promise<Blob[]>;
+	/** The part as it shows now, to ask later what of it lies where; nothing before there is one. */
+	seen(): PartSeen | undefined;
 	/** Frees what it holds on the graphics card. */
 	dispose(): void;
 };
@@ -75,7 +80,13 @@ export function openViewport(canvas: HTMLCanvasElement, onTap: (tap: Tap) => voi
 	// The browser may take the graphics card away, most of all on a phone, and gives back an empty canvas.
 	canvas.addEventListener("webglcontextrestored", draw);
 	let shown:
-		| { readonly part: Part; readonly drawing: Object3D; readonly standing: Group; readonly space: Box3 }
+		| {
+				readonly part: Part;
+				readonly old: Part | undefined;
+				readonly drawing: Object3D;
+				readonly standing: Group;
+				readonly space: Box3;
+		  }
 		| undefined;
 	let dots: Group[] = [];
 	let marked: { readonly notes: readonly PartNote[]; readonly writing: number | undefined } = {
@@ -245,6 +256,15 @@ export function openViewport(canvas: HTMLCanvasElement, onTap: (tap: Tap) => voi
 			}
 			return Promise.all(sheets.map(jpegOf));
 		},
+		seen() {
+			if (shown === undefined) return undefined;
+			camera.updateMatrixWorld();
+			const toCanvas = new Matrix4()
+				.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+				.multiply(shown.standing.matrixWorld);
+			const { left, top, width, height } = canvas.getBoundingClientRect();
+			return { part: shown.part, old: shown.old, canvas: { left, top, width, height }, toCanvas };
+		},
 		show(part, old) {
 			if (shown !== undefined) {
 				scene.remove(shown.drawing);
@@ -257,7 +277,7 @@ export function openViewport(canvas: HTMLCanvasElement, onTap: (tap: Tap) => voi
 				.clone()
 				.union(old?.box ?? part.box)
 				.translate(standing.position);
-			shown = { part, drawing, standing, space };
+			shown = { part, old, drawing, standing, space };
 			placeDots();
 			fitAndDraw();
 		},

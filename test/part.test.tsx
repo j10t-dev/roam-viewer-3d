@@ -2,13 +2,13 @@
 // so that a wrong axis or unit shows. In a page, because a 3MF is read with the page's XML and a STEP file in a worker.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import * as Effect from "effect/Effect";
 import { strFromU8, strToU8, unzipSync, zipSync } from "three/addons/libs/fflate.module.js";
 import { checkPart, NOT_LOOKED } from "../followed-part.ts";
 import { readPart } from "../part.ts";
 import type { PartFormat } from "../part-format.ts";
 import { cuboidStl, MemoryFile } from "./followed-part.fixtures.ts";
+import { partPage } from "./part-page.ts";
 import { partBytes } from "./parts.node.ts";
 
 const bytesOf = async (name: string): Promise<ArrayBuffer> =>
@@ -22,7 +22,7 @@ describe("readPart", () => {
 	];
 	for (const [name, format] of files) {
 		it(`GIVEN ${name} WHEN it is read THEN the bracket stands upright at its real size`, async () => {
-			await componentPage();
+			await partPage();
 
 			const { width, depth, height } = await Effect.runPromise(readPart(format, await bytesOf(name)));
 
@@ -30,7 +30,7 @@ describe("readPart", () => {
 		});
 
 		it(`GIVEN the first half of ${name} WHEN it is read THEN it is refused`, async () => {
-			await componentPage();
+			await partPage();
 			const whole = await bytesOf(name);
 
 			const refused = await Effect.runPromise(Effect.flip(readPart(format, whole.slice(0, whole.byteLength / 2))));
@@ -39,8 +39,58 @@ describe("readPart", () => {
 		});
 	}
 
+	const names = async (format: PartFormat, bytes: ArrayBuffer): Promise<string[]> =>
+		(await Effect.runPromise(readPart(format, bytes))).bodies.map(({ name }) => name);
+
+	const named: [string, PartFormat, string[]][] = [
+		["two-bodies.3mf", "3mf", ["body0", "body1"]],
+		["two-bodies.step", "step", ["body0", "body1"]],
+		// What programs write where nobody gave a name is none.
+		["some-coloured.step", "step", ["", "", ""]],
+		["bracket.stl", "stl", [""]],
+	];
+	for (const [name, format, expected] of named) {
+		it(`GIVEN ${name} WHEN it is read THEN its bodies have the names the file gives them`, async () => {
+			await partPage();
+
+			assert.deepEqual(await names(format, await bytesOf(name)), expected);
+		});
+	}
+
+	it("GIVEN a plate saved by PrusaSlicer, one of its parts on it twice WHEN it is read THEN each has the name it has there", async () => {
+		await partPage();
+		const files = unzipSync(new Uint8Array(await bytesOf("two-bodies.3mf")));
+		// It names nothing in the model, only in a file of its own.
+		files["3D/3dmodel.model"] = strToU8(
+			strFromU8(files["3D/3dmodel.model"]!)
+				.replace(/ name="body\d"/g, "")
+				// A copy is an object of its own, which only the model says is one of another.
+				.replace(
+					"</resources>",
+					'<object id="9" type="model"><components><component objectid="1"/></components></object></resources>',
+				)
+				.replace(/<item objectid="3"[^>]*>/, '<item objectid="3"/><item objectid="9"/>'),
+		);
+		files["Metadata/Slic3r_PE_model.config"] = strToU8(`<?xml version="1.0" encoding="UTF-8"?>
+			<config>
+				<object id="3" instances_count="1">
+					<metadata type="object" key="name" value="Lid &amp; clip - W61.stl"/>
+					<volume firstid="0" lastid="11"><metadata type="volume" key="name" value="Lid.stl"/></volume>
+				</object>
+				<object id="1" instances_count="2">
+					<metadata type="object" key="name" value="Hopper with strip - W60.stl"/>
+				</object>
+			</config>`);
+
+		assert.deepEqual(await names("3mf", zipSync(files).slice().buffer), [
+			"Hopper with strip - W60.stl",
+			"Lid & clip - W61.stl",
+			"Hopper with strip - W60.stl",
+		]);
+	});
+
 	it("GIVEN a 3MF that counts in inches WHEN it is read THEN its size is in millimetres", async () => {
-		await componentPage();
+		await partPage();
 		const files = unzipSync(new Uint8Array(await bytesOf("bracket.3mf")));
 		const inInches = strFromU8(files["3D/3dmodel.model"]!).replace('unit="millimeter"', "unit='inch'");
 		// Another name for the model than most programs give it, which the file's own list of contents says.
@@ -54,7 +104,7 @@ describe("readPart", () => {
 	});
 
 	it("GIVEN an STL with one absurd number in it WHEN it is read THEN it is refused", async () => {
-		await componentPage();
+		await partPage();
 		const bytes = cuboidStl(30, 20, 10);
 		new DataView(bytes).setFloat32(84 + 12, 1e30, true);
 
@@ -64,7 +114,7 @@ describe("readPart", () => {
 	});
 
 	it("GIVEN a STEP reader that did not load WHEN it loads at the next check THEN the part shows after all", async () => {
-		await componentPage();
+		await partPage();
 		const bytes = await bytesOf("bracket.step");
 		const file = Effect.provide(new MemoryFile(bytes, 1000).layer);
 		const RealWorker = globalThis.Worker;
@@ -82,7 +132,7 @@ describe("readPart", () => {
 	});
 
 	it("GIVEN a text STL cut off between two triangles WHEN it is read THEN it is refused", async () => {
-		await componentPage();
+		await partPage();
 		const triangle = "facet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 0\nvertex 0 1 0\nendloop\nendfacet\n";
 		const text = (end: string): ArrayBuffer => new TextEncoder().encode(`solid part\n${triangle}${end}`).buffer;
 

@@ -3,9 +3,10 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, withTicks } from "@earendil-works/pi-roam/v1";
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
-import { type ComponentPage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
+import type { ComponentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { waitFor } from "@testing-library/dom";
 import { PartView, ViewKind } from "../contract.ts";
+import { partPage } from "./part-page.ts";
 import { partsFolder, remove, saveCuboid, thisMachine } from "./part-view.node.ts";
 
 const LONG = { timeout: 30_000 };
@@ -13,7 +14,7 @@ const LONG = { timeout: 30_000 };
 describe("the 3D view", () => {
 	/** The owner's page on a new view of `path`. */
 	const open = async (path: string, machine?: string, oldPath?: string): Promise<ComponentPage> => {
-		const page = await componentPage({ as: "owner" });
+		const page = await partPage({ as: "owner" });
 		const view = await page.make(ViewKind);
 		const file = { machine: (machine ?? (await thisMachine())) as MachineId, path };
 		await page.host.root(async (ctx) => {
@@ -123,7 +124,7 @@ describe("the 3D view", () => {
 	});
 
 	it("GIVEN a Viewer WHEN they open an empty view THEN they are told so and offered no choice", async () => {
-		const page = await componentPage({ as: "viewer" });
+		const page = await partPage({ as: "viewer" });
 		page.show(await page.make(ViewKind), PartView);
 
 		await page.screen.findByText(/^No file chosen yet/);

@@ -11,6 +11,7 @@ import {
 	MeshStandardMaterial,
 	type Object3D,
 } from "three";
+import { bodiesOf, meshesOf } from "./part-bodies.ts";
 
 /** A mesh's colour: one for all of it, or `corners`, the ones its geometry holds for each corner. */
 export type Paint = Color | "corners";
@@ -62,17 +63,17 @@ export function solidPaint(
 }
 
 /**
- * The colours of the meshes the 3MF loader made: what it put on them, else their body's. A body is one placed object,
- * which the loader may draw with several meshes. Pictures wrapped round a part are not drawn.
+ * The colours of the meshes the 3MF loader made: what it put on them, else their body's. Pictures wrapped round a part
+ * are not drawn.
  */
 export function paints3mf(model: Object3D): Paints {
-	const meshes = meshesOf(model);
-	const bodies = [...new Set(meshes.map(({ parent }) => parent))];
 	return new Map(
-		meshes.flatMap((mesh): [Mesh, Paint][] => {
-			const paint = loaderPaint(mesh) ?? bodyColour(bodies.indexOf(mesh.parent), bodies.length);
-			return paint === undefined ? [] : [[mesh, paint]];
-		}),
+		bodiesOf(model).flatMap(({ meshes }, place, bodies) =>
+			meshes.flatMap((mesh): [Mesh, Paint][] => {
+				const paint = loaderPaint(mesh) ?? bodyColour(place, bodies.length);
+				return paint === undefined ? [] : [[mesh, paint]];
+			}),
+		),
 	);
 }
 
@@ -111,13 +112,4 @@ function trianglesOf(geometry: BufferGeometry): { readonly corners: number[]; re
 		const place = corners.map((at) => `${position.getX(at)} ${position.getY(at)} ${position.getZ(at)}`).join();
 		return { corners, place };
 	});
-}
-
-/** The meshes of `model`, in the order of its file. */
-export function meshesOf(model: Object3D): Mesh[] {
-	const meshes: Mesh[] = [];
-	model.traverse((node) => {
-		if (node instanceof Mesh) meshes.push(node);
-	});
-	return meshes;
 }

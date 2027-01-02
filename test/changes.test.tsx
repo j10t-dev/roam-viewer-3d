@@ -1,12 +1,12 @@
 // What a new version looks like with the old one laid over it, counted in the pixels drawn. In a page, for its WebGL.
 import assert from "node:assert/strict";
 import { beforeEach, describe, it } from "node:test";
-import { componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import * as Effect from "effect/Effect";
 import { Group, Mesh } from "three";
 import { type Part, partOf, readPart } from "../part.ts";
 import { openViewport } from "../viewport.ts";
 import { cuboidStl } from "./followed-part.fixtures.ts";
+import { partPage } from "./part-page.ts";
 
 type Cuboid = { readonly size: readonly [number, number, number]; readonly at?: readonly [number, number, number] };
 /** How many pixels show each: what was added, what was taken away (also at the top border), and what is as it was. */
@@ -18,7 +18,7 @@ const A_FEW_ON_EDGES = 20;
 describe("an old version laid over the new one", () => {
 	let canvas: HTMLCanvasElement;
 	beforeEach(async () => {
-		await componentPage();
+		await partPage();
 		canvas = document.createElement("canvas");
 		canvas.style.cssText = "position: fixed; inset: 0; width: 600px; height: 500px";
 		document.body.append(canvas);

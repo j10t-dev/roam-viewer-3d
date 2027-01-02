@@ -1,8 +1,8 @@
 // Which presses on a canvas are taps. In a page, for its pointer events, in the order a browser sends them.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { followTaps } from "../part-taps.ts";
+import { partPage } from "./part-page.ts";
 
 type Press = readonly [kind: string, x: number, more?: PointerEventInit];
 const FINGER: PointerEventInit = { pointerId: 1, pointerType: "touch" };
@@ -12,7 +12,7 @@ const MOUSE: PointerEventInit = { pointerId: 3, pointerType: "mouse" };
 describe("followTaps", () => {
 	/** How many taps `presses` were told as after each of them. */
 	const tapsAfter = async (presses: readonly Press[]): Promise<number[]> => {
-		await componentPage();
+		await partPage();
 		const canvas = document.createElement("canvas");
 		let taps = 0;
 		const stop = followTaps(canvas, () => taps++);

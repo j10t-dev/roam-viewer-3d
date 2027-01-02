@@ -10,6 +10,8 @@ import { hotSwapProbe, thingsStore } from "@earendil-works/pi-roam/v1/testing";
 import { ViewKind } from "../contract.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
+/** Where `scripts/test.ts` puts it. */
+const PAGE_DRAWING = fileURLToPath(new URL("../../page-drawing/", import.meta.url));
 const BRACKET = fileURLToPath(new URL("parts/bracket.stl", import.meta.url));
 
 it(
@@ -20,7 +22,7 @@ it(
 		const report = await hotSwapProbe(
 			{
 				lane: "together",
-				plugins: [ROOT],
+				plugins: [ROOT, PAGE_DRAWING],
 				targets: async (server, { pi, project, session, owner }, ctx) => {
 					const things = await thingsStore(server.host, ctx);
 					const view = await things.make(

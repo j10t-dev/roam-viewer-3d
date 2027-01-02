@@ -40,6 +40,8 @@ import {
 import { ViewKind } from "../contract.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
+/** Where `scripts/test.ts` puts it. */
+const PAGE_DRAWING = fileURLToPath(new URL("../../page-drawing/", import.meta.url));
 const MESSAGE_BOX = "[data-composer-field] [contenteditable]";
 
 describe("where j10t__viewer_3d__view__show leaves the view", () => {
@@ -47,7 +49,7 @@ describe("where j10t__viewer_3d__view__show leaves the view", () => {
 	let page: Browser;
 	before(async () => {
 		roam = await openPage(
-			{ plugins: [ROOT, TEST_MODEL_PROVIDER], leaveOut: ["onboarding"], as: owner, viewport: DESKTOP },
+			{ plugins: [ROOT, PAGE_DRAWING, TEST_MODEL_PROVIDER], leaveOut: ["onboarding"], as: owner, viewport: DESKTOP },
 			context,
 		);
 		page = roam.browser;

@@ -15,6 +15,7 @@ import {
 import { strFromU8, unzipSync } from "three/addons/libs/fflate.module.js";
 import { ThreeMFLoader } from "three/addons/loaders/3MFLoader.js";
 import { STLLoader } from "three/addons/loaders/STLLoader.js";
+import { type Body, bodiesOf } from "./part-bodies.ts";
 import {
 	bodyColour,
 	drawTrianglesOnce,
@@ -32,6 +33,8 @@ export type Part = {
 	readonly model: Object3D;
 	/** The colours of the model's meshes. One that is not in it is drawn in the plain colour. */
 	readonly paints: Paints;
+	/** What the file places side by side, in its order. */
+	readonly bodies: readonly Body[];
 	readonly box: Box3;
 	readonly width: number;
 	readonly depth: number;
@@ -67,7 +70,7 @@ export const readPart = Effect.fnUntraced(function* (
 export function partOf(model: Object3D, paints: Paints = new Map()): Part {
 	const box = new Box3().setFromObject(model, true);
 	const { x, y, z } = box.getSize(new Vector3());
-	return { model, paints, box, width: x, depth: y, height: z };
+	return { model, paints, bodies: bodiesOf(model), box, width: x, depth: y, height: z };
 }
 
 /** A file's shape, and the colours the file holds for it. */
@@ -98,13 +101,52 @@ const MILLIMETRES: Readonly<Record<string, number>> = {
 function read3mf(bytes: ArrayBuffer): Model {
 	const model = new ThreeMFLoader().parse(bytes);
 	// The same file the loader takes its model from.
-	const files = unzipSync(new Uint8Array(bytes), { filter: ({ name }) => /^3D\/[^/]*\.model$/.test(name) });
-	const start = strFromU8(Object.values(files)[0]?.subarray(0, 4096) ?? new Uint8Array());
+	const files = Object.entries(
+		unzipSync(new Uint8Array(bytes), {
+			filter: ({ name }) => /^3D\/[^/]*\.model$/.test(name) || SLICER_NAMES.test(name),
+		}),
+	);
+	const written = files.find(([name]) => name.startsWith("3D/"))?.[1] ?? new Uint8Array();
+	const slicer = files.find(([name]) => SLICER_NAMES.test(name))?.[1];
+	if (slicer !== undefined) nameAsSlicer(model, { written: strFromU8(written), slicer: strFromU8(slicer) });
+	const start = strFromU8(written.subarray(0, 4096));
 	const unit = /<(?:\w+:)?model\b[^>]*\bunit=["'](\w+)["']/.exec(start)?.[1] ?? "millimeter";
 	const scaled = new Group().add(model);
 	scaled.scale.setScalar(MILLIMETRES[unit] ?? 1);
 	drawTrianglesOnce(model);
 	return { model: scaled, paints: paints3mf(model) };
+}
+
+/** Where PrusaSlicer, or Bambu Studio and OrcaSlicer, keep the names of what is on the plate. */
+const SLICER_NAMES = /^Metadata\/(Slic3r_PE_model|model_settings)\.config$/;
+
+/**
+ * Gives each thing placed in `model` the name it has in `slicer`, the slicer's own list, by its number in `written`,
+ * the 3MF's model: the loader keeps their order, but not their numbers.
+ */
+function nameAsSlicer(
+	model: Object3D,
+	{ written, slicer }: { readonly written: string; readonly slicer: string },
+): void {
+	const listed = new DOMParser().parseFromString(slicer, "application/xml").querySelectorAll("config > object");
+	const names = new Map(
+		[...listed].map((object) => [
+			object.getAttribute("id"),
+			object.querySelector(':scope > metadata[key="name"]')?.getAttribute("value") ?? "",
+		]),
+	);
+	// A copy of a thing is an object of its own, which has that thing as its component and no name in the list.
+	const copies = written.matchAll(
+		/<(?:\w+:)?object\b[^>]*\bid=["'](\d+)["'][^>]*>\s*<(?:\w+:)?components>\s*<(?:\w+:)?component\b[^>]*\bobjectid=["'](\d+)["']/g,
+	);
+	const copied = new Map([...copies].map(([, copy = "", thing = ""]) => [copy, thing]));
+	const placed = written
+		.slice(written.lastIndexOf("<build"))
+		.matchAll(/<(?:\w+:)?item\b[^>]*\bobjectid=["'](\d+)["']/g);
+	for (const [place, [, number = ""]] of [...placed].entries()) {
+		const item = model.children[place];
+		if (item !== undefined) item.name ||= names.get(number) ?? names.get(copied.get(number) ?? "") ?? "";
+	}
 }
 
 const readStl = Effect.fnUntraced(function* (bytes: ArrayBuffer): Effect.fn.Return<Model, PartUnreadable> {
@@ -124,7 +166,11 @@ function isWholeStl(bytes: ArrayBuffer): boolean {
 	return text.decode(bytes.slice(0, 5)) === "solid" && text.decode(bytes.slice(-200)).includes("endsolid");
 }
 
-type StepSolid = SolidColours & { readonly positions: Float32Array; readonly triangles: Uint32Array };
+type StepSolid = SolidColours & {
+	readonly name: string;
+	readonly positions: Float32Array;
+	readonly triangles: Uint32Array;
+};
 type StepAnswer =
 	| { readonly solids: readonly StepSolid[] }
 	| { readonly refused: string }
@@ -149,6 +195,9 @@ function readStep(bytes: ArrayBuffer): Effect.Effect<Model, PartUnreadable | Ste
 	});
 }
 
+/** What programs write as the name of a solid that nobody named. */
+const NO_NAME = /^(COMPOUND|SOLID|Open CASCADE STEP translator .*)$/;
+
 function stepModel(solids: readonly StepSolid[]): Model {
 	const model = new Group();
 	const paints = new Map<Mesh, Paint>();
@@ -157,7 +206,9 @@ function stepModel(solids: readonly StepSolid[]): Model {
 		geometry.setAttribute("position", new Float32BufferAttribute(solid.positions, 3));
 		geometry.setIndex(new Uint32BufferAttribute(solid.triangles, 1));
 		const mesh = new Mesh(geometry);
-		model.add(mesh);
+		const body = new Group().add(mesh);
+		body.name = NO_NAME.test(solid.name) ? "" : solid.name;
+		model.add(body);
 		const paint = solidPaint(geometry, solid, bodyColour(place, solids.length));
 		if (paint !== undefined) paints.set(mesh, paint);
 	}

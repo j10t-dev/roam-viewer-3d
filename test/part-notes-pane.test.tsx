@@ -6,11 +6,12 @@ import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, withTicks } from "@earendil-works/pi-roam/v1";
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { AgentConversation, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
-import { type ComponentPage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
+import type { ComponentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { HostedView } from "@earendil-works/pi-roam/v1/web";
 import { waitFor } from "@testing-library/dom";
 import type { ReactNode } from "react";
 import { PartView, ViewKind } from "../contract.ts";
+import { partPage } from "./part-page.ts";
 import { partsFolder, saveCuboid, thisMachine } from "./part-view.node.ts";
 
 const LONG = { timeout: 30_000 };
@@ -19,7 +20,7 @@ const ON_TOP = /Spot 1: X 10\.[4-8], Y (1\.[7-9]|2|2\.1), Z 10 mm\. The surface 
 describe("notes on a part", () => {
 	/** The owner's page on a view of a cuboid in a session of its own, filling the page as its pane does. */
 	const openCuboid = async (): Promise<ComponentPage & { readonly reopen: () => Promise<void> }> => {
-		const page = await componentPage({ as: "owner" });
+		const page = await partPage({ as: "owner" });
 		document.head.append(
 			Object.assign(document.createElement("style"), {
 				textContent:

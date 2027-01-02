@@ -3,8 +3,8 @@
 // folder, where `npm install` puts it. Three files run at once: more only makes each cost more on a busy machine.
 // Usage: node scripts/test.ts "test/*.test.ts"
 
-import { execFileSync, spawnSync } from "node:child_process";
-import { cpSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -20,6 +20,8 @@ try {
 	for (const dependency of installedDependencies()) {
 		cpSync(dependency, join(copy, relative(ROOT, dependency)), { recursive: true });
 	}
+	// It stands beside this one in a Roam too: what this plugin tells it is a fault where nobody listens.
+	cpSync(join(ROOT, "node_modules/j10t-page-drawing"), join(folder, "page-drawing"), { recursive: true });
 	symlinkSync(join(ROOT, "node_modules"), join(folder, "node_modules"));
 	const { status } = spawnSync(
 		process.execPath,
@@ -46,12 +48,24 @@ try {
 	rmSync(folder, { recursive: true, force: true });
 }
 
-/** The folders of the packages an install brings: no development ones, and not Roam, a peer. */
+/**
+ * The folders of the packages an install brings: what the plugin depends on, and what those do. Roam leaves out peers, and
+ * so its own package, which another plugin's contract names as one.
+ */
 function installedDependencies(): string[] {
-	const listed = execFileSync("npm", ["ls", "--omit=dev", "--omit=peer", "--all", "--parseable"], {
-		cwd: ROOT,
-		encoding: "utf8",
-		stdio: ["ignore", "pipe", "ignore"],
-	});
-	return listed.split("\n").filter((folder) => folder.includes("node_modules"));
+	type Package = { readonly dependencies?: Readonly<Record<string, string>> };
+	const { packages } = JSON.parse(readFileSync(join(ROOT, "package-lock.json"), "utf8")) as {
+		readonly packages: Readonly<Record<string, Package>>;
+	};
+	const found = new Set<string>();
+	const follow = (place: string): void => {
+		for (const name of Object.keys(packages[place]?.dependencies ?? {})) {
+			const folder = `node_modules/${name}`;
+			if (found.has(folder)) continue;
+			found.add(folder);
+			follow(folder);
+		}
+	};
+	follow("");
+	return [...found].map((folder) => join(ROOT, folder));
 }

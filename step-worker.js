@@ -1,5 +1,5 @@
 // Runs in a worker, for one STEP file: takes its bytes and answers its `solids` as triangles in millimetres with the
-// colours the file gives them, or why the file was `refused`, or that the reader was `notLoaded`.
+// names and colours the file gives them, or why the file was `refused`, or that the reader was `notLoaded`.
 
 importScripts("occt-import-js.js");
 
@@ -12,7 +12,8 @@ globalThis.onmessage = async ({ data }) => {
 	try {
 		const { success, meshes } = reader.ReadStepFile(new Uint8Array(data), { linearUnit: "millimeter" });
 		if (!success) throw new Error("OpenCascade found no STEP model in it");
-		const solids = meshes.map(({ attributes, index, color, brep_faces }) => ({
+		const solids = meshes.map(({ name, attributes, index, color, brep_faces }) => ({
+			name,
 			positions: new Float32Array(attributes.position.array),
 			triangles: new Uint32Array(index.array),
 			colour: color,
