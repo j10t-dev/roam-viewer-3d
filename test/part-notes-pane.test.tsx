@@ -17,9 +17,16 @@ import { partsFolder, saveCuboid, thisMachine } from "./part-view.node.ts";
 const LONG = { timeout: 30_000 };
 const ON_TOP = /Spot 1: X 10\.[4-8], Y (1\.[7-9]|2|2\.1), Z 10 mm\. The surface faces up \(0, 0, 1\)\./;
 
+/** A page on a view of `path`; `show` has the view show a file, as an agent does. */
+type NotesPage = ComponentPage & {
+	readonly reopen: () => Promise<void>;
+	readonly path: string;
+	readonly show: (path: string, old?: string) => Promise<void>;
+};
+
 describe("notes on a part", () => {
 	/** The owner's page on a view of a cuboid in a session of its own, filling the page as its pane does. */
-	const openCuboid = async (): Promise<ComponentPage & { readonly reopen: () => Promise<void> }> => {
+	const openCuboid = async (): Promise<NotesPage> => {
 		const page = await partPage({ as: "owner" });
 		document.head.append(
 			Object.assign(document.createElement("style"), {
@@ -39,10 +46,15 @@ describe("notes on a part", () => {
 		const path = `${await partsFolder()}/block.stl`;
 		await saveCuboid(path, 10, 1);
 		const machine = (await thisMachine()) as MachineId;
-		await page.host.root(async (ctx) => {
-			const ref = await ctx.get(ViewKind.contract, { workspace: session, thing: view });
-			await withTicks(ref, "write")!.show({ machine, path }, ctx);
-		}, context);
+		const show = (other: string, old?: string): Promise<void> =>
+			page.host.root(async (ctx) => {
+				const ref = await ctx.get(ViewKind.contract, { workspace: session, thing: view });
+				await withTicks(ref, "write")!.show(
+					{ machine, path: other, ...(old === undefined ? {} : { old: { machine, path: old } }) },
+					ctx,
+				);
+			}, context);
+		await show(path);
 		const pane = (key: string): ReactNode => (
 			<HostedView
 				key={key}
@@ -59,7 +71,7 @@ describe("notes on a part", () => {
 			page.render(pane("again"));
 			await page.screen.findByText("30 × 20 × 10 mm", {}, LONG);
 		};
-		return { ...page, reopen };
+		return { ...page, reopen, path, show };
 	};
 	const canvas = (page: ComponentPage): Element => page.screen.getByRole("img", { name: /^block\.stl in 3D/ });
 	/** Clicks the part a little right of its middle, clear of a dot there. */
@@ -69,6 +81,8 @@ describe("notes on a part", () => {
 		await page.user.mouse.down();
 		await page.user.mouse.up();
 	};
+	const waiting = (page: ComponentPage): HTMLElement | null =>
+		page.screen.queryByRole("button", { name: /not sent yet$/ });
 	const words = (page: ComponentPage): HTMLElement | null => page.screen.queryByLabelText("Your note");
 
 	it("GIVEN a part WHEN it is dragged, then clicked THEN only the click opens a note, and Take back removes it", async () => {
@@ -142,6 +156,47 @@ describe("notes on a part", () => {
 			page.screen.getAllByRole("listitem").map((row) => row.textContent),
 			["1Too thin"],
 		);
+	});
+
+	it("GIVEN unsent notes WHEN the agent shows another file THEN a line says where they wait, and a press brings them back", async () => {
+		const page = await openCuboid();
+		await page.show(page.path, page.path.replace("block.stl", "old.stl"));
+		await page.screen.findByText("Show what changed since old.stl", {}, LONG);
+		await page.user.click(canvas(page));
+		await page.user.type(await page.screen.findByLabelText("Your note"), "Too thin");
+		await page.user.click(page.screen.getByRole("button", { name: "Keep" }));
+		await clickBeside(page);
+		await page.user.type(await page.screen.findByLabelText("Your note"), "Round this");
+		assert.equal(waiting(page) === null, true);
+
+		const other = page.path.replace("block.stl", "gate.stl");
+		await saveCuboid(other, 15, 2);
+		await page.show(other);
+		await page.screen.findByText("30 × 20 × 15 mm", {}, LONG);
+		await page.user.click(
+			await page.screen.findByRole("button", { name: "2 notes on block.stl not sent yet" }, LONG),
+		);
+
+		await page.screen.findByText("30 × 20 × 10 mm", {}, LONG);
+		await page.screen.findByRole("button", { name: "Send 2 notes" }, LONG);
+		page.screen.getByRole("button", { name: /Round this/ });
+		page.screen.getByText("Show what changed since old.stl");
+		assert.equal(waiting(page) === null, true);
+	});
+
+	it("GIVEN a note that was sent WHEN the agent shows another file THEN no line says that one waits", async () => {
+		const page = await openCuboid();
+		await page.user.click(canvas(page));
+		await page.user.type(await page.screen.findByLabelText("Your note"), "Too thin");
+		await page.user.click(page.screen.getByRole("button", { name: "Send note" }));
+		await page.screen.findByText("Tap the part to leave a note.", {}, LONG);
+
+		const other = page.path.replace("block.stl", "gate.stl");
+		await saveCuboid(other, 15, 2);
+		await page.show(other);
+		await page.screen.findByText("30 × 20 × 15 mm", {}, LONG);
+		await page.loaded();
+		assert.equal(waiting(page) === null, true);
 	});
 
 	it("GIVEN a send that fails WHEN it is tried again THEN the note was kept and goes under the same id", async () => {

@@ -1,3 +1,9 @@
+## [0.6.2]
+
+### Fixed
+
+- Notes not sent yet no longer go out of sight when the view shows another file. A line under the part says so, such as "2 notes on gate.stl not sent yet", and a press on it brings that file and its notes back.
+
 ## [0.6.1]
 
 ### Fixed

@@ -1,29 +1,22 @@
-import { type Context, nullable, sessionOf, uuidv7, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { type Context, sessionOf, uuidv7, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { Files } from "@earendil-works/pi-roam/v1/files";
 import { defineMentionType, type MentionPart, mentionPart } from "@earendil-works/pi-roam/v1/mentions";
 import { AgentConversation } from "@earendil-works/pi-roam/v1/sessions";
 import { type PlainAccess, useAction, useHeld, usePageSlot } from "@earendil-works/pi-roam/v1/web";
 import { useConversationLocation } from "@earendil-works/pi-roam/v1/web/sessions";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { FileOnMachine } from "./contract.ts";
 import {
 	type NotedPart,
 	notesMessage,
 	type PartNote,
 	pictureNames,
-	UnsentNotes,
 	withOpened,
 	withTap,
 	written,
 } from "./part-notes.ts";
+import { NotedFilesSlot, UnsentSlot, unsentPart, withNoted } from "./unsent-notes.ts";
 import type { Tap } from "./viewport.ts";
-import { viewerWeb } from "./web-plugin.ts";
-
-/** Notes not sent yet, by view and file. Kept in the browser, so that a reload doesn't lose what a person wrote. */
-const UnsentSlot = viewerWeb.pageSlot<UnsentNotes | null>("unsent-notes", {
-	initial: null,
-	stored: { version: 1, schema: nullable(UnsentNotes), evict: "last" },
-});
 
 /** Pi Roam's mention of a file, by its documented name: how an attached picture travels in a message. */
 const FileMention = defineMentionType("pi.files.file", FileOnMachine);
@@ -48,16 +41,26 @@ export type PartNotes = {
 };
 
 /**
- * Notes on `file` as view `view` in `workspace` shows it. `undefined` where nothing can be sent: outside a session, or
+ * Notes on `file`, shown with its `old` version if it has one, as view `view` in `workspace` shows it. `undefined` where nothing can be sent: outside a session, or
  * for a person who may not send to its agent.
  */
-export function usePartNotes(view: string, file: FileOnMachine, workspace: WorkspaceId): PartNotes | undefined {
+export function usePartNotes(
+	view: string,
+	{ file, old }: { readonly file: FileOnMachine; readonly old: FileOnMachine | undefined },
+	workspace: WorkspaceId,
+): PartNotes | undefined {
 	const session = sessionOf(workspace);
 	const works = useConversationLocation(session, undefined);
 	const conversation = works.kind === "ready" ? { session, conversation: works.key } : undefined;
 	const agent = useHeld(AgentConversation, conversation, []);
 	const files = useHeld(Files, { workspace, machine: file.machine }, []);
-	const [unsent, setUnsent] = usePageSlot(UnsentSlot, `${view} ${file.machine} ${file.path}`);
+	const [unsent, setUnsent] = usePageSlot(UnsentSlot, unsentPart(view, file));
+	const [, setNoted] = usePageSlot(NotedFilesSlot, view);
+	const hasNotes = unsent !== null;
+	// Here, not where a note is made: notes an earlier version of this plugin left are listed once their file shows.
+	useEffect(() => {
+		if (hasNotes) setNoted((noted) => withNoted(noted, { file, ...(old === undefined ? {} : { old }) }));
+	}, [hasNotes, file, old, setNoted]);
 	const [writing, setWriting] = useState<number>();
 	const action = useAction();
 	// A note still without words is there only while it is being written: a reload may have left one.

@@ -55,6 +55,8 @@ export const messages = viewerPlugin.messages({
 		takeBack: "Take back",
 		keepNote: "Keep",
 		sendNotes: (notes: number) => (notes < 2 ? "Send note" : `Send ${notes} notes`),
+		notesWaiting: (notes: number, file: string) =>
+			`${notes < 2 ? "1 note" : `${notes} notes`} on ${file} not sent yet`,
 		noWebgl: "This browser can’t draw in 3D: WebGL is off or missing.",
 	},
 });

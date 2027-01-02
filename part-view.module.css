@@ -111,6 +111,17 @@
 	border-block-start: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
 }
 
+.elsewhere {
+	padding: var(--semantic-dimension-space-gap-small) var(--semantic-dimension-space-padding-small);
+	border: 0;
+	background: none;
+	color: var(--semantic-color-text-link);
+	font: inherit;
+	text-align: start;
+	overflow-wrap: anywhere;
+	cursor: pointer;
+}
+
 .noteList {
 	max-block-size: 9rem;
 	margin: 0;

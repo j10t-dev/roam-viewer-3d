@@ -20,6 +20,7 @@ import { tellWhatIsDrawn } from "./drawn-parts.ts";
 import { FileChooser } from "./file-chooser.tsx";
 import { isRead } from "./followed-part.ts";
 import { messages } from "./messages.ts";
+import { NotesElsewhere } from "./notes-elsewhere.tsx";
 import { NotesPanel } from "./notes-panel.tsx";
 import { OldVersion } from "./old-version.tsx";
 import type { Part } from "./part.ts";
@@ -75,6 +76,17 @@ export function PartPane({ held, thing, workspace }: ThingViewProps<typeof ViewK
 					view={thing}
 					workspace={workspace}
 					choose={choose}
+					elsewhere={
+						write === undefined ? null : (
+							<NotesElsewhere
+								view={thing}
+								shown={file}
+								onShow={({ file, old }, context) =>
+									write.show({ ...file, ...(old === undefined ? {} : { old }) }, context)
+								}
+							/>
+						)
+					}
 				/>
 			)}
 			{write !== undefined && sheet.isOpen(CHOOSER) ? (
@@ -96,6 +108,7 @@ function FollowedFile({
 	view,
 	workspace,
 	choose,
+	elsewhere,
 }: {
 	readonly file: FileOnMachine;
 	readonly format: PartFormat;
@@ -103,6 +116,8 @@ function FollowedFile({
 	readonly view: ViewId;
 	readonly workspace: WorkspaceId;
 	readonly choose: ReactNode;
+	/** The line on notes that wait on other files. */
+	readonly elsewhere: ReactNode;
 }): ReactNode {
 	const { t } = useMessages(messages);
 	const paneShown = usePaneShown();
@@ -126,7 +141,7 @@ function FollowedFile({
 	const oldFormat = old === undefined ? undefined : partFormat(old.path);
 	const [laidOver, setLaidOver] = useState<Part>();
 	const viewport = useRef<Viewport>(undefined);
-	const partNotes = usePartNotes(view, file, workspace);
+	const partNotes = usePartNotes(view, { file, old }, workspace);
 	const machines = useMachines(workspace);
 	const named =
 		machines.kind === "ready" ? machines.rows.find((row) => row.machine === file.machine)?.name : undefined;
@@ -187,6 +202,7 @@ function FollowedFile({
 					partNotes={partNotes}
 				/>
 			)}
+			{elsewhere}
 			{part === undefined ? null : (
 				<div className={styles.bar}>
 					<output className={`${styles.quiet} ${styles.state}`} data-viewer-3d-state={followed.state._tag}>

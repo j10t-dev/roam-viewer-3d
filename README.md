@@ -22,7 +22,7 @@ Each view shows one file. Make a second view to see two parts side by side.
 
 **Colours** that a 3MF or STEP file holds are shown, per body or face. In a file with several bodies, each body the file gives no colour gets a calm one, the same every time the file is opened, and faces without a colour have their body's. A single body without a colour is orange.
 
-**To tell the agent what to change,** tap or click the part. A numbered dot marks the spot, and a box opens for your note. Enter keeps the note and sends nothing; Shift+Enter makes a new line. Tap other spots to add more, up to 16, then press **Send** to send them all. **Take back** removes a note. To change one you kept, press it in the list or tap its dot. Notes wait in your browser until you send them, also when you reload the page.
+**To tell the agent what to change,** tap or click the part. A numbered dot marks the spot, and a box opens for your note. Enter keeps the note and sends nothing; Shift+Enter makes a new line. Tap other spots to add more, up to 16, then press **Send** to send them all. **Take back** removes a note. To change one you kept, press it in the list or tap its dot. Notes wait in your browser until you send them, also when you reload the page. If the view goes on to another file meanwhile, a line under the part says so, such as "2 notes on gate.stl not sent yet". Press it to bring that file and its notes back.
 
 **To draw over it,** use the pen of [Draw on the page](https://github.com/j10t-dev/roam-page-drawing), if it is installed. The agent is then told which part lies under each mark and where on it: the name of the file, or of the body in a file with several, such as `"Hopper" (body 3 of 7 in "plate.3mf")`. A body without a name goes by its place in the file.
 
